@@ -13,6 +13,8 @@ import { createAuditLog, getCompatDb, getGcsConfig } from "@/app/lib/workflow-fo
 import { ensureFinalizedWorkOrderNumber, finalizePendingWorkOrders } from "@/app/lib/work-order-number";
 import AttachmentUploader from "./AttachmentUploader";
 import WorkOrderEquipmentSelector from "@/app/components/WorkOrderEquipmentSelector";
+import WorkOrderNotes from "@/app/components/WorkOrderNotes";
+import { saveWorkOrderFormNotes, type WorkOrderNotesDb } from "@/app/lib/work-order-notes";
 import {
   type WorkOrderChecklistTx,
   type WorkOrderEquipmentArea,
@@ -302,6 +304,8 @@ export default async function AdminWorkOrderDetailPage({
   const session = (await getServerSession(authOptions)) as AdminSession;
   await requireAdmin(session);
 
+  const noteEditorId = await getActorUserId(session);
+  if (!noteEditorId) redirect("/login");
   const { id } = await params;
 
   const [locations, workOrder] = await Promise.all([
@@ -442,9 +446,6 @@ export default async function AdminWorkOrderDetailPage({
       : null;
     if (!status) throw new Error("Invalid status");
 
-    const notesRaw = String(formData.get("notes") ?? "");
-    const notes = notesRaw.trim().length ? notesRaw : null;
-
     const startTime = parseOptionalDateTimeLocal(formData.get("startTime"));
     const endTime = parseOptionalDateTimeLocal(formData.get("endTime"));
     const startingMileage = parseOptionalInt(formData.get("startingMileage"));
@@ -458,12 +459,12 @@ export default async function AdminWorkOrderDetailPage({
     }
 
     await db.$transaction(async (tx) => {
+      await saveWorkOrderFormNotes(tx as unknown as WorkOrderNotesDb, id, formData, actorUserId ?? undefined);
       await tx.workOrder.update({
         where: { id },
         data: {
           locationId,
           status,
-          notes,
           startTime,
           endTime,
           startingMileage,
@@ -760,7 +761,8 @@ export default async function AdminWorkOrderDetailPage({
 
             <label style={label}>
               Notes
-              <textarea name="notes" defaultValue={workOrder.notes ?? ""} style={{ ...input, minHeight: 90 }} />
+              <WorkOrderNotes userId={noteEditorId} workOrderId={workOrder.id} initialNotes={workOrder.notes ?? ""}
+                updatedAt={workOrder.updatedAt.toISOString()} mode="admin" style={{ ...input, minHeight: 90 }} />
             </label>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>

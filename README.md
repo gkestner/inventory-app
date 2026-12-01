@@ -20,6 +20,10 @@ Order-more flags in Needs Ordering and its Excel export default to the last 30 d
 
 Each order-more request has a **Dismiss Flag** button beside its requester, store, and date in the flag cards and report rows. Dismissal resolves only that alert ID, preserves its original note and records the resolver. Other open requests and later flags for the same item remain eligible, including requests submitted while a dismissal is in progress. Stock levels and the item's permanent Ignore setting are unaffected. Report filters are preserved after dismissal, and the action is audit logged.
 
+## Work-order notes
+
+Notes on existing work orders save automatically after a short pause and when leaving the notes field. An immediate recovery draft is kept on the same device, scoped to the signed-in user and work order, until the server confirms saving. Connection failures and expired sessions preserve that draft. Both editors for the active order share the same text. A conflict displays the saved version alongside the unfinished draft for review rather than silently replacing either version. End Work Order, End Day, and Save Changes wait for pending note saves; other form fields still save with those buttons. Run `npm run test:work-orders` for recovery, slow-save, conflict, and permission regressions. No database migration is required.
+
 ## Getting Started
 
 First, run the development server:

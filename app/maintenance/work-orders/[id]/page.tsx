@@ -12,6 +12,8 @@ import { getCompatDb, getGcsConfig } from "@/app/lib/workflow-foundations";
 import { Role, WorkOrderPingEvent } from "@prisma/client";
 import AttachmentUploader from "./AttachmentUploader";
 import WorkOrderEquipmentSelector from "@/app/components/WorkOrderEquipmentSelector";
+import WorkOrderNotes from "@/app/components/WorkOrderNotes";
+import { saveWorkOrderFormNotes } from "@/app/lib/work-order-notes";
 import {
   type WorkOrderChecklistTx,
   type WorkOrderEquipmentArea,
@@ -554,10 +556,6 @@ export default async function MaintenanceWorkOrderDetailPage({
     if (!isWorkOrderStatus(statusStr)) throw new Error("Invalid status");
     const status: WorkOrderStatus = statusStr;
 
-    const notesRaw = formData.get("notes");
-    const notes = typeof notesRaw === "string" ? notesRaw.trim() : "";
-    const notesValue = notes.length > 0 ? notes : null;
-
     const startTime = parseOptionalDateTimeLocal(formData.get("startTime"));
     const endTime = parseOptionalDateTimeLocal(formData.get("endTime"));
 
@@ -568,12 +566,12 @@ export default async function MaintenanceWorkOrderDetailPage({
     const checklistItemIds = parseChecklistItemIds(formData);
 
     await prisma.$transaction(async (tx) => {
+      await saveWorkOrderFormNotes(tx, id, formData, me.id);
       await tx.workOrder.update({
         where: { id },
         data: {
           locationId,
           status,
-          notes: notesValue,
           startTime,
           endTime,
           startingMileage,
@@ -777,7 +775,9 @@ export default async function MaintenanceWorkOrderDetailPage({
 
             <label style={label}>
               Notes
-              <textarea name="notes" defaultValue={workOrder.notes ?? ""} style={{ ...input, minHeight: 160 }} />
+              <WorkOrderNotes userId={me.id} workOrderId={workOrder.id} initialNotes={workOrder.notes ?? ""}
+                updatedAt={workOrder.updatedAt.toISOString()} mode={isAdmin ? "admin" : "edit"}
+                style={{ ...input, minHeight: 160 }} />
             </label>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>

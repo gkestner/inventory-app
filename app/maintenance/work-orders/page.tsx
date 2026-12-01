@@ -9,6 +9,8 @@ import { isSchemaOrDbNotReadyError } from "@/app/lib/prisma-schema-compat";
 import { Permission, Role, WorkOrderPingEvent } from "@prisma/client";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import WorkOrderEquipmentSelector from "@/app/components/WorkOrderEquipmentSelector";
+import WorkOrderNotes from "@/app/components/WorkOrderNotes";
+import { NOTES_CONFLICT_MESSAGE, saveWorkOrderFormNotes } from "@/app/lib/work-order-notes";
 import {
   type WorkOrderChecklistTx,
   type WorkOrderEquipmentArea as SharedEquipmentArea,
@@ -61,6 +63,7 @@ function getCompleteWorkOrderErrorMessage(error: unknown, clearCarryover: boolea
         return "Missing work order id.";
       case "Ending mileage is required.":
       case "Notes are required when Equipment Area 'Other' is selected.":
+      case NOTES_CONFLICT_MESSAGE:
         return error.message;
       case "Work order not found.":
         return "Work order not found.";
@@ -104,12 +107,12 @@ async function runCompleteWorkOrderAction(formData: FormData, options: { clearCa
       if (!wo || wo.createdByUserId !== me.id) throw new Error("Work order not found.");
       if (wo.status !== "DRAFT" || wo.endTime !== null) throw new Error("Work order is already ended.");
 
+      await saveWorkOrderFormNotes(tx, id, formData, me.id);
       await tx.workOrder.update({
         where: { id },
         data: {
           endTime: new Date(),
           endingMileage,
-          notes,
           status: "SUBMITTED",
         },
       });
@@ -391,6 +394,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
       status: true,
       workOrderNumber: true,
       createdAt: true,
+      updatedAt: true,
       locationId: true,
       location: { select: { name: true } },
       notes: true,
@@ -410,6 +414,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
       status: true,
       workOrderNumber: true,
       createdAt: true,
+      updatedAt: true,
       locationId: true,
       location: { select: { name: true } },
       startTime: true,
@@ -703,11 +708,11 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
         if (endingMileage === null) throw new Error("Pending work orders require Ending Mileage.");
       }
 
+      await saveWorkOrderFormNotes(tx, id, formData, me.id);
       await tx.workOrder.update({
         where: { id },
         data: {
           locationId,
-          notes,
           startTime,
           endTime,
           startingMileage,
@@ -896,9 +901,12 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
 
                   <label style={label}>
                     Notes (optional, required if Other is selected)
-                    <textarea
-                      name="notes"
-                      defaultValue={inProgress.notes ?? ""}
+                    <WorkOrderNotes
+                      userId={me.id}
+                      workOrderId={inProgress.id}
+                      initialNotes={inProgress.notes ?? ""}
+                      updatedAt={inProgress.updatedAt.toISOString()}
+                      mode="complete"
                       placeholder="What was done (optional)..."
                       style={{ ...textareaBase, minHeight: 110 }}
                     />
@@ -1102,7 +1110,9 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
 
                                 <label style={label}>
                                   Notes (optional, required if Other is selected)
-                                  <textarea name="notes" defaultValue={wo.notes ?? ""} style={{ ...textareaBase, minHeight: 90 }} />
+                                  <WorkOrderNotes userId={me.id} workOrderId={wo.id} initialNotes={wo.notes ?? ""}
+                                    updatedAt={wo.updatedAt.toISOString()}
+                                    style={{ ...textareaBase, minHeight: 90 }} />
                                 </label>
 
                                 <WorkOrderEquipmentSelector
