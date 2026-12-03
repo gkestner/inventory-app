@@ -84,6 +84,11 @@ export default function WorkOrderNotes({ userId, workOrderId, initialNotes, upda
       const button = event.submitter;
       try {
         if (await draft.flush()) {
+          // A resolved autosave can resume in the same submit-event dispatch.
+          // Browsers ignore requestSubmit while that dispatch is still active,
+          // so retry in a new task even when the notes were already saved.
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+          if (!form?.isConnected) return;
           // React's controlled hidden input must reflect the acknowledged base
           // before the browser snapshots FormData for the server action.
           const baseInput = form?.elements.namedItem("notesBase");
@@ -91,7 +96,7 @@ export default function WorkOrderNotes({ userId, workOrderId, initialNotes, upda
           resubmitting = true;
           form?.requestSubmit(button);
         }
-      } finally { submitting = false; }
+      } finally { resubmitting = false; submitting = false; }
     };
     form?.addEventListener("submit", submit);
     return () => {

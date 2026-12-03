@@ -5,6 +5,7 @@ import { WorkOrderNotesDraft, workOrderNotesDraftKey, type NotesSaveResult } fro
 import { NOTES_CONFLICT_MESSAGE, saveWorkOrderFormNotes, saveWorkOrderNotes, type WorkOrderNotesDb } from "./work-order-notes";
 import { canSaveWorkOrderNotes } from "./work-order-notes-access";
 import type { LoadedPermissions } from "./permissions";
+import { workOrderCompletionErrorPath, workOrderCompletionMileage } from "./work-order-completion";
 
 const savedAt = "2026-12-01T15:00:00.000Z";
 const later = "2026-12-01T18:00:00.000Z";
@@ -190,6 +191,85 @@ test("lost acknowledgements can retry safely, null notes match empty notes, and 
   assert.equal((await saveWorkOrderNotes(f.db, "id", text, "")).saved, true);
   assert.equal(f.row.notes, text);
   assert.equal(f.writes, 1);
+});
+
+for (const button of ["End Work Order", "End Day"]) {
+  test(`${button} accepts multiline notes after actual multipart form encoding`, async () => {
+    const text = "Checked oven.\nReplaced part.\n  Final inspection complete.\n";
+    const f = dbFixture(text);
+    const form = new FormData();
+    form.set("notes", text); form.set("notesBase", text); form.set("endingMileage", "12345");
+    const submitted = await new Request("https://work-order.test/complete", { method: "POST", body: form }).formData();
+    assert.equal(submitted.get("notesBase"), text.replace(/\n/g, "\r\n"));
+    await saveWorkOrderFormNotes(f.db, "id", submitted, "technician");
+    assert.equal(f.row.notes, text);
+    assert.equal(submitted.get("endingMileage"), "12345");
+  });
+}
+
+for (const original of ["First\r\nSecond\r\nThird", "First\r\nSecond\nThird", "First\rSecond\rThird"]) {
+  test(`existing notes with ${JSON.stringify(original)} line breaks can still be edited`, async () => {
+    const f = dbFixture(original);
+    assert.equal((await saveWorkOrderNotes(f.db, "id", "First\nSecond\nThird\nFourth", "First\nSecond\nThird")).saved, true);
+    assert.equal(f.row.notes, "First\nSecond\nThird\nFourth");
+  });
+}
+
+test("normalized comparisons still reject real content changes and atomic update races", async () => {
+  const f = dbFixture("First\r\nSaved elsewhere");
+  const result = await saveWorkOrderNotes(f.db, "id", "First\nMy edit", "First\nOriginal");
+  assert.equal(result.saved, false);
+  assert.equal(f.writes, 0);
+  const racing = dbFixture("First\r\nOriginal");
+  const update = racing.db.workOrder.updateMany;
+  racing.db.workOrder.updateMany = async (args) => {
+    racing.row.notes = "Another editor's new notes";
+    return update(args);
+  };
+  assert.equal((await saveWorkOrderNotes(racing.db, "id", "First\nMy edit", "First\nOriginal")).saved, false);
+  assert.equal(racing.row.notes, "Another editor's new notes");
+  assert.equal(racing.writes, 0);
+});
+
+test("draft recovery and refreshes ignore line-ending differences", async () => {
+  const storage = memoryStorage();
+  storage.setItem(key, JSON.stringify({ notes: "First\r\nSecond\r\nNew entry", baseNotes: "First\r\nSecond" }));
+  const draft = new WorkOrderNotesDraft(key, "First\nSecond", savedAt, storage, saved);
+  assert.equal(draft.getSnapshot().phase, "pending");
+  assert.equal(draft.getSnapshot().notes, "First\nSecond\nNew entry");
+  draft.receiveServerNotes("First\r\nSecond", later);
+  assert.equal(draft.getSnapshot().phase, "pending");
+  assert.equal(await draft.flush(), true);
+  assert.equal(draft.getSnapshot().baseNotes, "First\nSecond\nNew entry");
+});
+
+test("a server's equivalent-text conflict response does not block completion", async () => {
+  const draft = new WorkOrderNotesDraft(key, "", savedAt, memoryStorage(), async () => ({
+    kind: "conflict", notes: "First\r\nSecond", updatedAt: later,
+  }));
+  draft.edit("First\nSecond");
+  assert.equal(await draft.flush(), true);
+  assert.equal(draft.getSnapshot().phase, "saved");
+});
+
+test("failed end actions restore ending mileage only for the same work order", () => {
+  const form = new FormData();
+  form.set("id", "same-order"); form.set("endingMileage", "187654"); form.set("notes", "Private work notes");
+  const url = new URL(workOrderCompletionErrorPath(NOTES_CONFLICT_MESSAGE, form), "https://work-order.test");
+  const recovery = Object.fromEntries(url.searchParams);
+  assert.equal(workOrderCompletionMileage({ id: "same-order", endingMileage: null }, recovery), "187654");
+  assert.equal(workOrderCompletionMileage({ id: "other-order", endingMileage: 100 }, recovery), 100);
+  assert.equal(workOrderCompletionMileage({ id: "same-order", endingMileage: 100 }, {}), 100);
+  assert.equal(url.searchParams.has("notes"), false);
+  assert.equal(url.searchParams.has("notesBase"), false);
+});
+
+test("invalid mileage is not used as recovered form data", () => {
+  for (const value of ["NaN", "Infinity", "bad", " ", "1".repeat(33)]) {
+    const form = new FormData(); form.set("id", "id"); form.set("endingMileage", value);
+    assert.equal(new URL(workOrderCompletionErrorPath("Failed", form), "https://work-order.test").searchParams.has("endingMileage"), false);
+    assert.equal(workOrderCompletionMileage({ id: "id", endingMileage: null }, { err: "Failed", resumeWorkOrder: "id", endingMileage: value }), "");
+  }
 });
 
 const permissions: LoadedPermissions = { userId: "tech", role: Role.EMPLOYEE, isAdmin: false, allowAll: false,

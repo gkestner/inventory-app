@@ -24,6 +24,10 @@ Each order-more request has a **Dismiss Flag** button beside its requester, stor
 
 Notes on existing work orders save automatically after a short pause and when leaving the notes field. An immediate recovery draft is kept on the same device, scoped to the signed-in user and work order, until the server confirms saving. Connection failures and expired sessions preserve that draft. Both editors for the active order share the same text. A conflict displays the saved version alongside the unfinished draft for review rather than silently replacing either version. End Work Order, End Day, and Save Changes wait for pending note saves; other form fields still save with those buttons. Run `npm run test:work-orders` for recovery, slow-save, conflict, and permission regressions. No database migration is required.
 
+Work-order notes compare consistently across JSON autosaves and browser multipart submissions, including existing Windows and mixed line endings. Failed End Day and End Work Order submissions restore the ending mileage to the same active work order. Real concurrent note edits remain protected.
+
+Run `npm run test:work-orders:browser` for both end buttons, browser multipart encoding, and mileage recovery after a rejected submission. The check uses isolated HTTP mocks and an installed Chrome/Chromium browser; set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if it is outside the usual installation paths.
+
 ## Getting Started
 
 First, run the development server:

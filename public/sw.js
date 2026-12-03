@@ -1,4 +1,4 @@
-const CACHE_VERSION = "inventory-app-v0.1.23";
+const CACHE_VERSION = "inventory-app-v0.1.24";
 const APP_SHELL = ["/favicon.ico"];
 
 self.addEventListener("install", (event) => {

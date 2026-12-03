@@ -1,3 +1,5 @@
+import { normalizeWorkOrderNotes } from "./work-order-notes-text";
+
 export type NotesSaveResult =
   | { kind: "saved" | "conflict"; notes: string; updatedAt: string }
   | { kind: "error"; message: string };
@@ -18,6 +20,7 @@ export function workOrderNotesDraftKey(userId: string, workOrderId: string) {
 }
 
 export function notesSnapshot(notes: string): NotesSnapshot {
+  notes = normalizeWorkOrderNotes(notes);
   return { notes, baseNotes: notes, phase: "saved", localSaved: false, message: "Notes saved.", serverNotes: null };
 }
 
@@ -35,17 +38,20 @@ export class WorkOrderNotesDraft {
     private storage: Storage,
     private save: (notes: string, baseNotes: string) => Promise<NotesSaveResult>,
   ) {
+    notes = normalizeWorkOrderNotes(notes);
     this.snapshot = notesSnapshot(notes);
     this.serverUpdatedAt = updatedAt;
     try {
       const draft: unknown = JSON.parse(storage.getItem(key) ?? "null");
       if (draft && typeof draft === "object" && "notes" in draft && "baseNotes" in draft &&
           typeof draft.notes === "string" && typeof draft.baseNotes === "string") {
-        if (draft.notes === notes) storage.removeItem(key);
+        const draftNotes = normalizeWorkOrderNotes(draft.notes);
+        const draftBase = normalizeWorkOrderNotes(draft.baseNotes);
+        if (draftNotes === notes) storage.removeItem(key);
         else {
-          this.snapshot = { ...this.snapshot, notes: draft.notes, baseNotes: draft.baseNotes, localSaved: true,
-            phase: draft.baseNotes === notes ? "pending" : "conflict",
-            message: "Recovered your unfinished notes.", serverNotes: draft.baseNotes === notes ? null : notes };
+          this.snapshot = { ...this.snapshot, notes: draftNotes, baseNotes: draftBase, localSaved: true,
+            phase: draftBase === notes ? "pending" : "conflict",
+            message: "Recovered your unfinished notes.", serverNotes: draftBase === notes ? null : notes };
         }
       }
     } catch { /* Storage may be disabled; server autosave still works. */ }
@@ -76,7 +82,7 @@ export class WorkOrderNotesDraft {
     try {
       const draft = JSON.parse(this.storage.getItem(this.key) ?? "null") as Draft | null;
       // A second tab may already have stored a newer unfinished edit.
-      if (draft?.notes === notes) this.storage.removeItem(this.key);
+      if (draft && normalizeWorkOrderNotes(draft.notes) === notes) this.storage.removeItem(this.key);
     } catch { /* Leave the recovery copy alone if storage is unavailable. */ }
   }
 
@@ -86,6 +92,7 @@ export class WorkOrderNotesDraft {
   }
 
   edit(notes: string) {
+    notes = normalizeWorkOrderNotes(notes);
     const current = this.snapshot;
     const localSaved = this.persist(notes, current.baseNotes);
     this.publish({ ...current, notes, localSaved,
@@ -94,6 +101,7 @@ export class WorkOrderNotesDraft {
   }
 
   receiveServerNotes(notes: string, updatedAt: string) {
+    notes = normalizeWorkOrderNotes(notes);
     if (updatedAt <= this.serverUpdatedAt) return;
     this.serverUpdatedAt = updatedAt;
     const current = this.snapshot;
@@ -135,7 +143,8 @@ export class WorkOrderNotesDraft {
     this.publish({ ...current, phase: "saving", message: "Saving notes…" });
     this.inFlight = (async () => {
       try {
-        const result = await this.save(notes, baseNotes);
+        const response = await this.save(notes, baseNotes);
+        const result = response.kind === "error" ? response : { ...response, notes: normalizeWorkOrderNotes(response.notes) };
         const latest = this.snapshot;
         if (result.kind === "error") {
           this.publish({ ...latest, phase: "error", message: result.message });
@@ -146,6 +155,11 @@ export class WorkOrderNotesDraft {
         // server render while that request was still in flight.
         if (result.updatedAt < this.serverUpdatedAt && latest.phase === "conflict") return false;
         if (result.updatedAt > this.serverUpdatedAt) this.serverUpdatedAt = result.updatedAt;
+        if (result.notes === latest.notes) {
+          this.clearDraft(latest.notes);
+          this.publish(notesSnapshot(latest.notes));
+          return true;
+        }
         if (result.kind === "conflict") {
           this.publish({ ...latest, phase: "conflict", serverNotes: result.notes });
           return false;
@@ -168,3 +182,4 @@ export class WorkOrderNotesDraft {
     finally { this.inFlight = null; }
   }
 }
+

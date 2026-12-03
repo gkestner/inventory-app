@@ -11,6 +11,7 @@ import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import WorkOrderEquipmentSelector from "@/app/components/WorkOrderEquipmentSelector";
 import WorkOrderNotes from "@/app/components/WorkOrderNotes";
 import { NOTES_CONFLICT_MESSAGE, saveWorkOrderFormNotes } from "@/app/lib/work-order-notes";
+import { workOrderCompletionErrorPath, workOrderCompletionMileage, type WorkOrderCompletionRecovery } from "@/app/lib/work-order-completion";
 import {
   type WorkOrderChecklistTx,
   type WorkOrderEquipmentArea as SharedEquipmentArea,
@@ -41,16 +42,7 @@ type SessionShape = {
   } | null;
 } | null;
 
-type SearchParams = {
-  err?: string;
-};
-
-function redirectToWorkOrders(err?: string): never {
-  const params = new URLSearchParams();
-  if (err) params.set("err", err);
-  const qs = params.toString();
-  redirect(qs ? `${CANONICAL_RETURN}?${qs}` : CANONICAL_RETURN);
-}
+type SearchParams = WorkOrderCompletionRecovery;
 
 function getCompleteWorkOrderErrorMessage(error: unknown, clearCarryover: boolean): string {
   if (isSchemaOrDbNotReadyError(error)) {
@@ -156,7 +148,7 @@ async function runCompleteWorkOrderAction(formData: FormData, options: { clearCa
   } catch (error) {
     unstable_rethrow(error);
     console.error("completeWorkOrderAction failed:", error);
-    redirectToWorkOrders(getCompleteWorkOrderErrorMessage(error, clearCarryover));
+    redirect(workOrderCompletionErrorPath(getCompleteWorkOrderErrorMessage(error, clearCarryover), formData));
   }
 }
 
@@ -891,7 +883,8 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                       <input
                         name="endingMileage"
                         type="number"
-                        defaultValue={inProgress.endingMileage ?? ""}
+                        key={`${inProgress.id}:${workOrderCompletionMileage(inProgress, sp)}`}
+                        defaultValue={workOrderCompletionMileage(inProgress, sp)}
                         placeholder="e.g. 12555"
                         style={input}
                         required

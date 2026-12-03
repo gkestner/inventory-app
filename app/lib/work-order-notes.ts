@@ -1,3 +1,5 @@
+import { normalizeWorkOrderNotes } from "./work-order-notes-text";
+
 export const NOTES_CONFLICT_MESSAGE = "These notes changed in another window. Review the saved notes before continuing.";
 
 export type WorkOrderNotesDb = {
@@ -33,10 +35,20 @@ export async function saveWorkOrderNotes(
     openOnly?: boolean;
   } = {},
 ) {
+  notes = normalizeWorkOrderNotes(notes);
+  if (baseNotes !== null) baseNotes = normalizeWorkOrderNotes(baseNotes);
+  const original = await db.workOrder.findUnique({ where: { id }, select: { notes: true, updatedAt: true } });
+  if (!original) throw new Error("Work order not found.");
+  const originalNotes = normalizeWorkOrderNotes(original.notes ?? "");
+  if (baseNotes !== null && originalNotes !== baseNotes) {
+    return { saved: originalNotes === notes, notes: originalNotes, updatedAt: original.updatedAt.toISOString() };
+  }
   const result = await db.workOrder.updateMany({
     where: {
       id,
-      ...(baseNotes === null ? {} : { OR: baseNotes === "" ? [{ notes: null }, { notes: "" }] : [{ notes: baseNotes }] }),
+      // Compare the exact stored representation atomically after checking its
+      // normalized text. A genuine edit between the read and write still wins.
+      OR: [{ notes: original.notes }],
       ...(options.createdByUserId ? { createdByUserId: options.createdByUserId } : {}),
       ...(options.statuses ? { status: { in: options.statuses } } : {}),
       ...(options.openOnly ? { endTime: null } : {}),
@@ -45,7 +57,8 @@ export async function saveWorkOrderNotes(
   });
   const current = await db.workOrder.findUnique({ where: { id }, select: { notes: true, updatedAt: true } });
   if (!current) throw new Error("Work order not found.");
-  return { saved: result.count === 1 || (current.notes ?? "") === notes, notes: current.notes ?? "", updatedAt: current.updatedAt.toISOString() };
+  const currentNotes = normalizeWorkOrderNotes(current.notes ?? "");
+  return { saved: result.count === 1 || currentNotes === notes, notes: currentNotes, updatedAt: current.updatedAt.toISOString() };
 }
 
 // Older, already-open forms can still save normally during deployment.
@@ -55,3 +68,4 @@ export async function saveWorkOrderFormNotes(db: WorkOrderNotesDb, id: string, f
   const result = await saveWorkOrderNotes(db, id, notes, typeof base === "string" ? base : null, { actorUserId });
   if (!result.saved) throw new Error(NOTES_CONFLICT_MESSAGE);
 }
+
