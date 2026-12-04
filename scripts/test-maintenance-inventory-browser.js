@@ -37,7 +37,7 @@ function withMocks() {
         assert.deepEqual(args.orderBy, [{ name: "asc" }, { sku: "asc" }]);
         assert.equal(args.take, 25);
         assert.equal(args.skip % 24, 0);
-        if (args.skip || args.where.id) return [];
+        if (args.skip || args.where.id || args.where.AND?.some((clause) => clause.id?.in?.length === 0)) return [];
         const clauses = args.where.AND || [];
         const fields = { name, sku, partNumber, category, labelNumber };
         return clauses.every((term) => term.OR.some((test) =>
@@ -50,7 +50,7 @@ function withMocks() {
   };
   const mocks = {
     "next-auth": { getServerSession: async () => session },
-    "next/navigation": { redirect(path) { throw Redirect(path); }, usePathname: () => stockPath },
+    "next/navigation": { redirect(path) { throw Redirect(path); }, usePathname: () => stockPath, useRouter: () => ({ replace() {} }) },
     "next/link": ({ href, children, className, style }) => require("react").createElement("a", { href, className, style }, children),
     "next/script": () => null,
     "@/app/lib/auth": { authOptions: {} },

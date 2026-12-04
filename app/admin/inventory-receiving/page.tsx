@@ -1,4 +1,6 @@
 // app/admin/inventory-receiving/page.tsx
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { buildOrderSearchWhere } from "@/app/lib/inventory-order-search";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
@@ -214,22 +216,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
   if (forStoreId) where.forStoreId = forStoreId;
   if (forUserId) where.forUserId = forUserId;
 
-  if (q) {
-    where.OR = [
-      { id: { contains: q, mode: "insensitive" } },
-      { note: { contains: q, mode: "insensitive" } },
-      { supplierName: { contains: q, mode: "insensitive" } },
-      { supplierPartNumber: { contains: q, mode: "insensitive" } },
-      { item: { id: { contains: q, mode: "insensitive" } } },
-      { item: { sku: { contains: q, mode: "insensitive" } } },
-      { item: { partNumber: { contains: q, mode: "insensitive" } } },
-      { item: { name: { contains: q, mode: "insensitive" } } },
-      { forStore: { name: { contains: q, mode: "insensitive" } } },
-      { forUser: { name: { contains: q, mode: "insensitive" } } },
-      { createdByUser: { name: { contains: q, mode: "insensitive" } } },
-      { createdByUser: { email: { contains: q, mode: "insensitive" } } },
-    ];
-  }
+  Object.assign(where, buildOrderSearchWhere(q));
 
   const queueReader = {
     count: (filters: Prisma.InventoryOrderWhereInput) => prisma.inventoryOrder.count({ where: filters }),
@@ -367,7 +354,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
             <div style={wrapRow}>
               <label style={{ ...controlLabel, ...flexItem(280, 2) }}>
                 Find parts or orders
-                <input name="q" defaultValue={q} placeholder="Part name, SKU, supplier or order ID" style={controlBase} />
+                <LiveInventorySearchField name="q" defaultValue={q} resetParams={["arrivedPage", "completedPage"]} placeholder="Part name, SKU, supplier or order ID" style={controlBase} />
               </label>
 
               <label style={{ ...controlLabel, ...flexItem(280, 1) }}>

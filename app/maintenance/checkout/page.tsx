@@ -229,6 +229,7 @@ export default async function MaintenanceCheckoutPage({
   let loadErr: string | null = null;
   let items: Array<{
     id: string;
+    labelNumber: number;
     sku: string;
     partNumber: string | null;
     name: string;
@@ -260,6 +261,7 @@ export default async function MaintenanceCheckoutPage({
         orderBy: { sku: "asc" },
         select: {
           id: true,
+          labelNumber: true,
           sku: true,
           partNumber: true,
           name: true,
@@ -548,7 +550,7 @@ export default async function MaintenanceCheckoutPage({
           </div>
 
           <div style={helperTextStyle}>
-            Tip: search by <b>ID</b>, <b>SKU</b>, <b>Part #</b>, <b>Name</b>, <b>Category</b>, or <b>Manufacturer</b>.
+            Tip: search by <b>item #</b>, <b>SKU</b>, <b>part #</b>, or <b>name</b>. Try <b>369, igniter</b> to require both terms.
           </div>
         </label>
 

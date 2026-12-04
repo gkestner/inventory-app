@@ -1,3 +1,5 @@
+import { inventoryTextSearchMatches } from "@/app/lib/inventory-search";
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -231,6 +233,8 @@ export default async function NeedsOrderingReportPage({
   const exportHref = `/api/admin/reports/excel${qs({
     report: "needs-ordering",
     q: q || undefined,
+    sku: skuFilter || undefined, item: itemFilter || undefined, part: partFilter || undefined,
+    supplier: supplierFilter || undefined, manufacturer: manufacturerFilter || undefined,
     includeIgnored: includeIgnored ? "1" : undefined,
     includeOlderFlags: includeOlderFlags ? "1" : undefined,
   })}`;
@@ -380,11 +384,11 @@ export default async function NeedsOrderingReportPage({
     })
     .filter((item) => item.shortBy > 0 || item.hasTechRequest)
     .filter((item) => (focus === "all" ? true : item.priority === focus))
-    .filter((item) => includesCI(item.sku, skuFilter))
-    .filter((item) => includesCI(item.name, itemFilter))
-    .filter((item) => includesCI(item.partNumber, partFilter))
-    .filter((item) => includesCI(item.orderFrom, supplierFilter))
-    .filter((item) => includesCI(item.manufacturer, manufacturerFilter))
+    .filter((item) => inventoryTextSearchMatches(item.sku, skuFilter))
+    .filter((item) => inventoryTextSearchMatches(item.name, itemFilter))
+    .filter((item) => inventoryTextSearchMatches(item.partNumber, partFilter))
+    .filter((item) => inventoryTextSearchMatches(item.orderFrom, supplierFilter))
+    .filter((item) => inventoryTextSearchMatches(item.manufacturer, manufacturerFilter))
     .filter((item) => includesCI(item.statusText, statusFilter))
     .filter((item) => numEquals(item.onHandQty, onHandFilter))
     .filter((item) => numEquals(item.pendingOrderedQty, orderedFilter))
@@ -570,8 +574,9 @@ export default async function NeedsOrderingReportPage({
         ) : null}
 
         <form method="get" style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <input
+          <LiveInventorySearchField
             name="q"
+            aria-label="Search items that need ordering"
             defaultValue={q}
             placeholder="Search sku, item, part, supplier..."
             style={{
@@ -637,11 +642,11 @@ export default async function NeedsOrderingReportPage({
           </label>
 
           <div style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8 }}>
-            <input name="sku" defaultValue={skuFilter} placeholder="Filter SKU" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
-            <input name="item" defaultValue={itemFilter} placeholder="Filter Item" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
-            <input name="part" defaultValue={partFilter} placeholder="Filter Part #" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
-            <input name="supplier" defaultValue={supplierFilter} placeholder="Filter Supplier" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
-            <input name="manufacturer" defaultValue={manufacturerFilter} placeholder="Filter Manufacturer" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
+            <LiveInventorySearchField name="sku" defaultValue={skuFilter} placeholder="Filter SKU" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
+            <LiveInventorySearchField name="item" defaultValue={itemFilter} placeholder="Filter Item" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
+            <LiveInventorySearchField name="part" defaultValue={partFilter} placeholder="Filter Part #" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
+            <LiveInventorySearchField name="supplier" defaultValue={supplierFilter} placeholder="Filter Supplier" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
+            <LiveInventorySearchField name="manufacturer" defaultValue={manufacturerFilter} placeholder="Filter Manufacturer" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
             <input name="status" defaultValue={statusFilter} placeholder="Filter Status" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
             <input name="onHand" defaultValue={onHandFilter} placeholder="On Hand =" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />
             <input name="ordered" defaultValue={orderedFilter} placeholder="Pending Orders =" style={{ padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(128,128,128,0.25)", background: "var(--background)", color: "var(--foreground)" }} />

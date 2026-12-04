@@ -1,3 +1,4 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -88,7 +89,7 @@ export default async function PartsCheckoutByLocationPage({
             <input type="date" name="to" defaultValue={report.filters.to} style={{ padding: 9, borderRadius: 8, border }} />
           </label>
           <label style={{ display: "grid", gap: 5 }}>Item category contains
-            <input type="search" name="category" defaultValue={report.filters.category} placeholder="Type any part of a category" style={{ padding: 9, borderRadius: 8, border }} />
+            <LiveInventorySearchField name="category" defaultValue={report.filters.category} placeholder="Type any part of a category" style={{ padding: 9, borderRadius: 8, border }} />
           </label>
           <label style={{ display: "grid", gap: 5 }}>Item
             <ItemPicker

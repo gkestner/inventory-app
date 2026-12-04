@@ -1,3 +1,5 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { inventorySearchSql } from "@/app/lib/inventory-search-sql";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -156,7 +158,6 @@ export default async function ItemsNotCheckedOutReportPage({
   const q = String(sp.q ?? "").trim();
   const active = String(sp.active ?? "active").trim().toLowerCase() === "all" ? "all" : "active";
   const sort = String(sp.sort ?? "oldest").trim();
-  const like = `%${q}%`;
 
   const rowsRaw = await prisma.$queryRaw<ReportRow[]>(Prisma.sql`
     WITH valid_checkouts AS (
@@ -205,17 +206,7 @@ export default async function ItemsNotCheckedOutReportPage({
     LEFT JOIN period_checkouts pc ON pc."itemId" = i."id"
     WHERE ${active === "active" ? Prisma.sql`i."active" = true` : Prisma.sql`TRUE`}
       AND COALESCE(pc."checkoutQtyInPeriod", 0) = 0
-      AND ${
-        q
-          ? Prisma.sql`(
-              i."sku" ILIKE ${like}
-              OR i."name" ILIKE ${like}
-              OR COALESCE(i."partNumber", '') ILIKE ${like}
-              OR COALESCE(i."manufacturer", '') ILIKE ${like}
-              OR COALESCE(i."orderFrom", '') ILIKE ${like}
-            )`
-          : Prisma.sql`TRUE`
-      }
+      AND ${inventorySearchSql(q)}
     ORDER BY i."sku" ASC
   `);
 
@@ -253,7 +244,7 @@ export default async function ItemsNotCheckedOutReportPage({
 
         <form method="get" style={{ marginTop: 12, display: "grid", gap: 10 }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
-            <input name="q" defaultValue={q} placeholder="Search SKU, part #, item, manufacturer..." style={{ padding: "10px 12px", borderRadius: 10, border }} />
+            <LiveInventorySearchField name="q" defaultValue={q} aria-label="Search items not checked out" placeholder="Search SKU, part #, item, manufacturer..." style={{ padding: "10px 12px", borderRadius: 10, border }} />
             <input name="from" defaultValue={fromInput} type="date" style={{ padding: "10px 12px", borderRadius: 10, border }} />
             <input name="to" defaultValue={toInput} type="date" style={{ padding: "10px 12px", borderRadius: 10, border }} />
             <select name="active" defaultValue={active} style={{ padding: "10px 12px", borderRadius: 10, border }}>

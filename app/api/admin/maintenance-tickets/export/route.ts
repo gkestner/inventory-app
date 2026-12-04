@@ -1,3 +1,4 @@
+import { buildMaintenanceTicketSearchWhere } from "@/app/lib/inventory-related-search";
 // app/api/admin/maintenance-tickets/export/route.ts
 import { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
@@ -68,18 +69,7 @@ export async function GET(req: NextRequest) {
     const where: Prisma.PartsCheckoutTicketWhereInput = {
       status,
       ...(createdAt ? { createdAt } : {}),
-      ...(q
-        ? {
-            OR: [
-              { id: { contains: q, mode: "insensitive" } },
-              { storeName: { contains: q, mode: "insensitive" } },
-              { createdByName: { contains: q, mode: "insensitive" } },
-              { skuSnapshot: { contains: q, mode: "insensitive" } },
-              { partNumberSnapshot: { contains: q, mode: "insensitive" } },
-              { nameSnapshot: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : {}),
+      ...buildMaintenanceTicketSearchWhere(q),
     };
 
     const rows = await prisma.partsCheckoutTicket.findMany({

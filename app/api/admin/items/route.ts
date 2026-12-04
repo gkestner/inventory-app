@@ -6,6 +6,7 @@ import { authOptions } from "../../../lib/auth";
 import { prisma } from "../../../lib/prisma";
 import { Permission, Prisma } from "@prisma/client";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
+import { buildInventorySearchWhere } from "@/app/lib/inventory-search";
 
 type CreateBody = {
   sku?: unknown;
@@ -162,37 +163,6 @@ function parseDir(raw: string | null): "asc" | "desc" {
   return v === "asc" ? "asc" : "desc";
 }
 
-function normalizeSearch(raw: string | null): string[] {
-  const q = (raw || "").trim().toLowerCase();
-  if (!q) return [];
-  // Split on whitespace; drop empties
-  return q.split(/\s+/).map((t) => t.trim()).filter(Boolean);
-}
-
-function buildWhere(tokens: string[], active: boolean | null): Prisma.ItemWhereInput {
-  const and: Prisma.ItemWhereInput[] = [];
-
-  if (active !== null) {
-    and.push({ active });
-  }
-
-  for (const t of tokens) {
-    // AND across tokens; within a token OR across fields
-    and.push({
-      OR: [
-        { sku: { contains: t, mode: "insensitive" } },
-        { name: { contains: t, mode: "insensitive" } },
-        { partNumber: { contains: t, mode: "insensitive" } },
-        { category: { contains: t, mode: "insensitive" } },
-        { manufacturer: { contains: t, mode: "insensitive" } },
-        { orderFrom: { contains: t, mode: "insensitive" } },
-      ],
-    });
-  }
-
-  return and.length ? { AND: and } : {};
-}
-
 function toRow(it: {
   id: string;
   sku: string;
@@ -252,7 +222,7 @@ export async function GET(req: NextRequest) {
   if (!gate.ok) return json({ error: gate.error }, gate.status);
 
   const url = new URL(req.url);
-  const tokens = normalizeSearch(url.searchParams.get("q"));
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
   const active = parseActive(url.searchParams.get("active"));
 
   const perPage = parsePerPage(url.searchParams.get("perPage"));
@@ -263,7 +233,7 @@ export async function GET(req: NextRequest) {
 
   const cursor = (url.searchParams.get("cursor") || "").trim() || null;
 
-  const where = buildWhere(tokens, active);
+  const where = buildInventorySearchWhere(q, active);
 
   // Deterministic ordering with a stable tie-breaker on id
   const orderBy: Prisma.ItemOrderByWithRelationInput[] = [
@@ -320,7 +290,7 @@ export async function GET(req: NextRequest) {
 
       return json({
         mode: "cursor",
-        q: tokens.join(" "),
+        q,
         active: active === null ? "all" : String(active),
         sort,
         dir,
@@ -345,7 +315,7 @@ export async function GET(req: NextRequest) {
 
     return json({
       mode: "page",
-      q: tokens.join(" "),
+      q,
       active: active === null ? "all" : String(active),
       sort,
       dir,

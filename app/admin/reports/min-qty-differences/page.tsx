@@ -1,3 +1,5 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { buildInventorySearchWhere } from "@/app/lib/inventory-search";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -55,19 +57,6 @@ function vendorLabel(vendor: InvoiceVendor) {
   return vendor === "AMERICAN_PLUS" ? "American Plus" : "Success Plus";
 }
 
-function matchesQuery(query: string, ...parts: Array<unknown>) {
-  const tokens = query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (tokens.length === 0) return true;
-  const haystack = parts
-    .map((part) => String(part ?? "").toLowerCase())
-    .join(" ");
-  return tokens.every((token) => haystack.includes(token));
-}
-
 async function requireReportView() {
   const session = (await getServerSession(authOptions)) as AdminSession;
   if (!session) redirect("/login");
@@ -90,7 +79,7 @@ export default async function MinQtyDifferencesReportPage({
   const canEdit = perms.allowAll || hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]);
 
   const sp = await searchParams;
-  const query = String(sp.q ?? "").trim();
+  const query = String(sp.q ?? "").trim().slice(0, 120);
   const okMsg = String(sp.ok ?? "").trim();
   const errorMsg = String(sp.error ?? "").trim();
   const exportHref = `/api/admin/reports/excel${qs({ report: "min-qty-differences", q: query || undefined })}`;
@@ -279,7 +268,7 @@ export default async function MinQtyDifferencesReportPage({
   }
 
   const items = await prisma.item.findMany({
-    where: { active: true },
+    where: buildInventorySearchWhere(query, true),
     select: {
       id: true,
       name: true,
@@ -294,9 +283,9 @@ export default async function MinQtyDifferencesReportPage({
     orderBy: [{ name: "asc" }, { sku: "asc" }],
   });
 
-  const recommendations = await getInventoryDemandRecommendations({
+  const recommendations = items.length ? await getInventoryDemandRecommendations({
     itemIds: items.map((item) => item.id),
-  });
+  }) : [];
   const recommendationMap = new Map(recommendations.map((entry) => [entry.itemId, entry]));
 
   const rows = items
@@ -324,9 +313,6 @@ export default async function MinQtyDifferencesReportPage({
       };
     })
     .filter((row): row is NonNullable<typeof row> => Boolean(row))
-    .filter((row) =>
-      matchesQuery(query, row.name, row.partNumber, row.sku, row.vendor, row.supplier, row.webUrl, row.minQty, row.suggestedMinQty)
-    )
     .sort((left, right) => {
       const deltaDiff = Math.abs(right.delta) - Math.abs(left.delta);
       if (deltaDiff !== 0) return deltaDiff;
@@ -434,8 +420,7 @@ export default async function MinQtyDifferencesReportPage({
           </form>
 
           <form method="get" style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <input
-              type="search"
+            <LiveInventorySearchField
               name="q"
               defaultValue={query}
               placeholder="Search item, part number, SKU, vendor, supplier"

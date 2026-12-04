@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 
 import { prisma } from "@/app/lib/prisma";
-import { parseItemLabelNumberSearchTerm } from "@/app/lib/item-label-number";
+import { buildOrderSearchWhere } from "@/app/lib/inventory-order-search";
 import { authOptions } from "@/app/lib/auth";
 import { Permission, Role, InventoryOrderStatus, Prisma } from "@prisma/client";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
@@ -297,76 +297,6 @@ function withQuery(basePath: string, next: Record<string, string | undefined>) {
   return qs ? `${u.pathname}?${qs}` : u.pathname;
 }
 
-function normalizeQuery(q: string): string {
-  return (q ?? "")
-    .normalize("NFKC")
-    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2212]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function tokenizeQuery(q: string): string[] {
-  const normalized = normalizeQuery(q);
-  if (!normalized) return [];
-  return normalized
-    .split(/[ \-]+/g)
-    .map((x) => x.trim())
-    .filter((x) => x.length >= 2);
-}
-
-function variants(token: string): string[] {
-  const cleaned = token
-    .toLowerCase()
-    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
-
-  const out = new Set<string>();
-  if (cleaned) out.add(cleaned);
-
-  if (cleaned.endsWith("s") && cleaned.length > 3) {
-    out.add(cleaned.slice(0, -1));
-  } else if (cleaned.length > 2) {
-    out.add(`${cleaned}s`);
-  }
-
-  return Array.from(out);
-}
-
-function buildOrderSearchWhere(qRaw: string): Prisma.InventoryOrderWhereInput {
-  const tokens = tokenizeQuery(qRaw);
-  if (tokens.length === 0) return {};
-
-  const tokenClauses: Prisma.InventoryOrderWhereInput[] = tokens.map((tok) => {
-    const vs = variants(tok);
-    const labelNumber = parseItemLabelNumberSearchTerm(tok);
-
-    const ors: Prisma.InventoryOrderWhereInput[] = vs.flatMap((v) => [
-      { id: { contains: v, mode: "insensitive" } },
-      { note: { contains: v, mode: "insensitive" } },
-      { supplierName: { contains: v, mode: "insensitive" } },
-      { supplierPartNumber: { contains: v, mode: "insensitive" } },
-      { item: { id: { contains: v, mode: "insensitive" } } },
-      { item: { sku: { contains: v, mode: "insensitive" } } },
-      { item: { partNumber: { contains: v, mode: "insensitive" } } },
-      { item: { name: { contains: v, mode: "insensitive" } } },
-      { item: { category: { contains: v, mode: "insensitive" } } },
-      { item: { manufacturer: { contains: v, mode: "insensitive" } } },
-      { item: { orderFrom: { contains: v, mode: "insensitive" } } },
-      { forStore: { name: { contains: v, mode: "insensitive" } } },
-      { forUser: { name: { contains: v, mode: "insensitive" } } },
-      { createdByUser: { name: { contains: v, mode: "insensitive" } } },
-      { createdByUser: { email: { contains: v, mode: "insensitive" } } },
-    ]);
-
-    if (labelNumber !== null) {
-      ors.push({ item: { labelNumber } });
-    }
-
-    return { OR: ors };
-  });
-
-  return { AND: tokenClauses };
-}
-
 function phaseLabel(s: InventoryOrderPhase): string {
   if (s === "ORDERED") return "ORDERED";
   if (s === "ARRIVED") return "ARRIVED";
@@ -621,7 +551,8 @@ export default async function AdminInventoryOrdersPage({
 
   const phaseRaw = (sp.phase ?? "").trim().toUpperCase();
   const phase: InventoryOrderPhase | "" = (PHASES as readonly string[]).includes(phaseRaw) ? (phaseRaw as InventoryOrderPhase) : "";
-  const showAddedToInventory = (sp.showAdded ?? "").trim() === "1" || phase === "ADDED_TO_INVENTORY";
+  const showAdded = (sp.showAdded ?? "").trim() === "1";
+  const showAddedToInventory = showAdded || phase === "ADDED_TO_INVENTORY";
 
   const itemId = (sp.itemId ?? "").trim();
   const supplier = (sp.supplier ?? "").trim();
@@ -1293,6 +1224,7 @@ export default async function AdminInventoryOrdersPage({
     const sp = new URLSearchParams();
     const merged: SearchParams = {
       q: q || undefined,
+      showAdded: showAdded ? "1" : undefined,
       phase: phase || undefined,
       itemId: itemId || undefined,
       supplier: supplier || undefined,
@@ -1743,6 +1675,7 @@ export default async function AdminInventoryOrdersPage({
           defaultPerPage={appConfig.orderHistoryPerPage}
           values={{
             q,
+            showAdded: showAdded ? "1" : "",
             phase,
             itemId,
             supplier,

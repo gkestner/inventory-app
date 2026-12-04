@@ -1,6 +1,5 @@
 import { Permission, type Prisma } from "@prisma/client";
-import { parseItemLabelNumberSearchTerm } from "./item-label-number";
-import { inventoryParam } from "./inventory-search";
+import { buildInventorySearchConditions, inventoryParam } from "./inventory-search";
 import type { LoadedPermissions } from "./permissions";
 
 export const maintenanceInventoryPath = "/maintenance/inventory";
@@ -33,19 +32,11 @@ export function maintenanceInventoryQuery(params: Record<string, string | string
   const q = (inventoryParam(params.q) ?? "").normalize("NFKC").trim().slice(0, 120);
   const rawPage = Number(inventoryParam(params.page));
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 10_000) : 1;
-  const terms = q.match(/[\p{L}\p{N}]+/gu);
-  const where: Prisma.ItemWhereInput = { active: true };
-  if (q && !terms?.length) where.id = { in: [] };
-  if (terms?.length) {
-    where.AND = terms.map((token) => {
-      const match = { contains: token, mode: "insensitive" as const };
-      const labelNumber = parseItemLabelNumberSearchTerm(token);
-      return { OR: [
-        { name: match }, { sku: match }, { partNumber: match }, { category: match },
-        ...(labelNumber === null ? [] : [{ labelNumber }]),
-      ] };
-    });
-  }
+  const conditions = buildInventorySearchConditions(q, {
+    fields: ["name", "sku", "partNumber", "category"],
+    includeVendor: false,
+  });
+  const where: Prisma.ItemWhereInput = { active: true, ...(conditions.length ? { AND: conditions } : {}) };
   return { q, page, where };
 }
 

@@ -1,3 +1,4 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
@@ -351,7 +352,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
         ) : null}
 
         <form method="get" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <input name="q" defaultValue={sp.q ?? ""} placeholder="Search suppliers, parts, account, email..." style={{ flex: "1 1 280px" }} />
+          <LiveInventorySearchField name="q" defaultValue={query} aria-label="Search suppliers and parts" placeholder="Search suppliers, parts, account, email..." style={{ flex: "1 1 280px" }} />
           <label style={{ ...label, minWidth: 180 }}>
             Sort by
             <select name="sort" defaultValue={sort} style={input}>

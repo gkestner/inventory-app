@@ -1,3 +1,6 @@
+import Link from "next/link";
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { buildMaintenanceTicketSearchWhere } from "@/app/lib/inventory-related-search";
 // app/admin/maintenance-tickets/page.tsx
 import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
@@ -590,18 +593,7 @@ export default async function MaintenanceTicketsPage({ searchParams }: { searchP
 
   const where: Prisma.PartsCheckoutTicketWhereInput = {
     ...(status === "all" ? {} : { status }),
-    ...(q
-      ? {
-          OR: [
-            { id: { contains: q, mode: "insensitive" } },
-            { storeName: { contains: q, mode: "insensitive" } },
-            { createdByName: { contains: q, mode: "insensitive" } },
-            { skuSnapshot: { contains: q, mode: "insensitive" } },
-            { partNumberSnapshot: { contains: q, mode: "insensitive" } },
-            { nameSnapshot: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    ...buildMaintenanceTicketSearchWhere(q),
   };
 
   const tickets = await prisma.partsCheckoutTicket.findMany({
@@ -732,39 +724,17 @@ export default async function MaintenanceTicketsPage({ searchParams }: { searchP
         </a>
       </div>
 
-      {/* ✅ NEW: Quick jump to Items search (search items from this page) */}
-      <form
-        method="get"
-        action="/admin/items"
-        style={{
-          display: "flex",
-          gap: 12,
-          flexWrap: "wrap",
-          alignItems: "end",
-          marginBottom: 14,
-          padding: 12,
-          border: "1px solid currentColor",
-          borderRadius: 14,
-        }}
-      >
-        <div style={{ minWidth: 420, flex: "1 1 420px" }}>
-          <div style={{ fontWeight: 900, marginBottom: 6 }}>Search Items</div>
-          <input name="q" placeholder="SKU, part #, name, category…" style={{ ...inputStyle, width: "100%" }} />
-          <div style={{ fontSize: 12, opacity: 0.75, marginTop: 6 }}>
-            This searches the Items admin page (opens in a new view).
-          </div>
-        </div>
-
-        <button type="submit" style={controlStyle}>
-          Go to Items →
-        </button>
-      </form>
+      <div style={{ marginBottom: 14 }}>
+        <Link href="/admin/items" style={{ ...controlStyle, display: "inline-flex", alignItems: "center", minHeight: 44 }}>
+          Search the item catalog
+        </Link>
+      </div>
 
       {/* Ticket filter */}
       <form method="get" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end", marginBottom: 14 }}>
         <div style={{ minWidth: 420 }}>
           <div style={{ fontWeight: 700, marginBottom: 6 }}>Search Tickets</div>
-          <input
+          <LiveInventorySearchField
             name="q"
             defaultValue={q}
             placeholder="Ticket ID, store, tech, SKU, part #, item name…"

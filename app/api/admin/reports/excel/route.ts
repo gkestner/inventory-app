@@ -1,3 +1,6 @@
+import { buildInventorySearchWhere, inventoryTextSearchMatches } from "@/app/lib/inventory-search";
+import { buildCheckoutSearchWhere } from "@/app/lib/inventory-checkout-search";
+import { inventorySearchSql } from "@/app/lib/inventory-search-sql";
 import { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { Permission, PartsCheckoutStatus, Prisma } from "@prisma/client";
@@ -174,23 +177,7 @@ async function checkoutOrders(sp: URLSearchParams) {
     ...(needRaw === "no" || needRaw === "false" || needRaw === "0" ? { needToOrderMore: false } : {}),
     ...(quantity > 0 ? { quantity } : {}),
     ...(dateRange.from || dateRange.toExclusive ? { createdAt: { ...(dateRange.from ? { gte: dateRange.from } : {}), ...(dateRange.toExclusive ? { lt: dateRange.toExclusive } : {}) } } : {}),
-    ...(q
-      ? {
-          OR: [
-            { id: { contains: q, mode: "insensitive" } },
-            { skuSnapshot: { contains: q, mode: "insensitive" } },
-            { partNumberSnapshot: { contains: q, mode: "insensitive" } },
-            { nameSnapshot: { contains: q, mode: "insensitive" } },
-            { item: { sku: { contains: q, mode: "insensitive" } } },
-            { item: { name: { contains: q, mode: "insensitive" } } },
-            { item: { partNumber: { contains: q, mode: "insensitive" } } },
-            { storeName: { contains: q, mode: "insensitive" } },
-            { createdByName: { contains: q, mode: "insensitive" } },
-            { note: { contains: q, mode: "insensitive" } },
-            { voidNote: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    ...buildCheckoutSearchWhere(q, true),
   };
   const tickets = await prisma.partsCheckoutTicket.findMany({
     where,
@@ -336,7 +323,6 @@ async function itemsNotCheckedOut(sp: URLSearchParams) {
   const from = parseDateStart(sp.get("from")) ?? defaultFrom;
   const to = parseDateEnd(sp.get("to")) ?? defaultTo;
   const active = String(sp.get("active") ?? "active").trim().toLowerCase() === "all" ? "all" : "active";
-  const like = `%${q}%`;
 
   type NotCheckedOutRow = {
     id: string;
@@ -400,17 +386,7 @@ async function itemsNotCheckedOut(sp: URLSearchParams) {
     LEFT JOIN period_checkouts pc ON pc."itemId" = i."id"
     WHERE ${active === "active" ? Prisma.sql`i."active" = true` : Prisma.sql`TRUE`}
       AND COALESCE(pc."checkoutQtyInPeriod", 0) = 0
-      AND ${
-        q
-          ? Prisma.sql`(
-              i."sku" ILIKE ${like}
-              OR i."name" ILIKE ${like}
-              OR COALESCE(i."partNumber", '') ILIKE ${like}
-              OR COALESCE(i."manufacturer", '') ILIKE ${like}
-              OR COALESCE(i."orderFrom", '') ILIKE ${like}
-            )`
-          : Prisma.sql`TRUE`
-      }
+      AND ${inventorySearchSql(q)}
     ORDER BY i."sku" ASC
   `);
 
@@ -474,7 +450,10 @@ async function needsOrdering(sp: URLSearchParams) {
   const includeIgnored = boolParam(sp.get("includeIgnored"));
   const includeOlderFlags = boolParam(sp.get("includeOlderFlags"));
   const rowsRaw = await prisma.$queryRaw<NeedsOrderingRow[]>(needsOrderingReportQuery(q, includeIgnored, includeOlderFlags));
-  const rows = rowsRaw.map((r) => {
+  const rows = rowsRaw.filter((r) => [
+    ["sku", r.sku], ["item", r.name], ["part", r.partNumber],
+    ["supplier", r.orderFrom], ["manufacturer", r.manufacturer],
+  ].every(([param, value]) => inventoryTextSearchMatches(value, sp.get(String(param)) ?? ""))).map((r) => {
     const available = r.onHandQty + r.pendingOrderedQty;
     const shortBy = Math.max(0, r.minQty - available);
     const techRequest = r.openTechRequests > 0;
@@ -528,13 +507,13 @@ async function needsOrdering(sp: URLSearchParams) {
 }
 
 async function minQtyDifferences(sp: URLSearchParams) {
-  const query = String(sp.get("q") ?? "").trim().toLowerCase();
+  const query = String(sp.get("q") ?? "").trim().slice(0, 120);
   const items = await prisma.item.findMany({
-    where: { active: true },
+    where: buildInventorySearchWhere(query, true),
     select: { id: true, name: true, partNumber: true, sku: true, vendor: true, orderFrom: true, webUrl: true, onHandQty: true, minQty: true },
     orderBy: [{ name: "asc" }, { sku: "asc" }],
   });
-  const recs = await getInventoryDemandRecommendations({ itemIds: items.map((i) => i.id) });
+  const recs = items.length ? await getInventoryDemandRecommendations({ itemIds: items.map((i) => i.id) }) : [];
   const forecastLabel = recs[0]?.forecastLabel ?? "3 months";
   const map = new Map(recs.map((r) => [r.itemId, r]));
   const rows = items
@@ -553,9 +532,7 @@ async function minQtyDifferences(sp: URLSearchParams) {
         delta: rec.suggestedMinQty90Day - item.minQty,
         webUrl: item.webUrl,
       };
-      if (!query) return row;
-      const haystack = Object.values(row).join(" ").toLowerCase();
-      return query.split(/\s+/).every((token) => haystack.includes(token)) ? row : null;
+      return row;
     })
     .filter((row): row is NonNullable<typeof row> => Boolean(row));
   return exportWorkbook(`min-qty-differences_${fileStamp()}`, "Min Qty Differences", rows, [

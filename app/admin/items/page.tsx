@@ -1,12 +1,11 @@
 // app/admin/items/page.tsx
 import type { CSSProperties } from "react";
-import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
 import { getInventoryDemandRecommendations } from "@/app/lib/inventory-demand";
-import { parseItemLabelNumberSearchTerm } from "@/app/lib/item-label-number";
+import { buildInventorySearchWhere } from "@/app/lib/inventory-search";
 import ItemsTableClient from "./ItemsTableClient";
 import { Permission, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -132,103 +131,6 @@ async function requireItemsAccess() {
   return { session, perms };
 }
 
-/**
- * Normalize text for tokenization:
- * - normalize unicode to reduce “weird dash” mismatches
- * - convert many dash types to "-"
- * - collapse whitespace
- */
-function normalizeQuery(q: string): string {
-  const s = (q ?? "")
-    .normalize("NFKC")
-    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2212]/g, "-") // hyphen variants → "-"
-    .replace(/\s+/g, " ")
-    .trim();
-  return s;
-}
-
-/**
- * Tokenize:
- * - split on spaces AND hyphens so "SATCO-ESCENT" matches "satco" or "escent"
- * - keep tokens length >= 2
- */
-function tokenize(q: string): string[] {
-  const s = normalizeQuery(q);
-  if (!s) return [];
-  return s
-    .split(/[ \-]+/g)
-    .map((x) => x.trim())
-    .filter((x) => x.length >= 2);
-}
-
-/**
- * Generate useful variants:
- * - lowercase
- * - strip punctuation around token
- * - singular/plural (basic)
- */
-function variants(token: string): string[] {
-  const cleaned = token
-    .toLowerCase()
-    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ""); // trim non-alnum edges
-
-  const out = new Set<string>();
-  if (cleaned) out.add(cleaned);
-
-  // Basic singular/plural
-  if (cleaned.endsWith("s") && cleaned.length > 3) {
-    out.add(cleaned.slice(0, -1));
-  } else if (cleaned.length > 2) {
-    out.add(`${cleaned}s`);
-  }
-
-  return Array.from(out);
-}
-
-/**
- * Build WHERE:
- * - AND across tokens (so "hot bar bulb" must match both somewhere)
- * - OR across fields for each token
- * - contains + insensitive for partial matches
- */
-function buildWhere(qRaw: string, active: boolean | null): Prisma.ItemWhereInput {
-  const tokens = tokenize(qRaw);
-  const clauses: Prisma.ItemWhereInput[] = [];
-
-  if (active !== null) {
-    clauses.push({ active });
-  }
-
-  if (tokens.length === 0) {
-    return clauses.length ? { AND: clauses } : {};
-  }
-
-  const tokenClauses: Prisma.ItemWhereInput[] = tokens.map((tok) => {
-    const vs = variants(tok);
-    const labelNumber = parseItemLabelNumberSearchTerm(tok);
-
-    const ors: Prisma.ItemWhereInput[] = vs.flatMap((v) => [
-      { id: { contains: v, mode: "insensitive" } },
-      { sku: { contains: v, mode: "insensitive" } },
-      { partNumber: { contains: v, mode: "insensitive" } },
-      { name: { contains: v, mode: "insensitive" } },
-      { category: { contains: v, mode: "insensitive" } },
-      { description: { contains: v, mode: "insensitive" } },
-      { manufacturer: { contains: v, mode: "insensitive" } },
-      { orderFrom: { contains: v, mode: "insensitive" } },
-      { webUrl: { contains: v, mode: "insensitive" } },
-    ]);
-
-    if (labelNumber !== null) {
-      ors.push({ labelNumber });
-    }
-
-    return { OR: ors };
-  });
-
-  return { AND: [...clauses, ...tokenClauses] };
-}
-
 function moneyToDecimalOrNull(v: FormDataEntryValue | null): Prisma.Decimal | null {
   const s = String(v ?? "").trim();
   if (!s) return null;
@@ -323,7 +225,7 @@ export default async function AdminItemsPage({
   const { perms } = await requireItemsAccess();
   const canEditItems = perms.allowAll || hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]);
 
-   const sp = await searchParams;
+  const sp = await searchParams;
 
   const page = toInt(first(sp.page), 1);
   const perPage = Math.min(200, toInt(first(sp.perPage), 25));
@@ -335,7 +237,7 @@ export default async function AdminItemsPage({
   const dir = parseSortDir(first(sp.dir));
   const recommendationFilter = parseRecommendationFilter(first(sp.recommendation));
 
-  const where = buildWhere(qRaw, activeFilter);
+  const where = buildInventorySearchWhere(qRaw, activeFilter);
 
   // ✅ Safe fallback: vendor formulas blank unless you’ve wired them.
   const vendorFormulas: Record<Vendor, string> = {
@@ -487,6 +389,7 @@ export default async function AdminItemsPage({
     where,
     select: {
       id: true,
+      labelNumber: true,
       sku: true,
       partNumber: true,
       vendor: true,
@@ -511,10 +414,12 @@ export default async function AdminItemsPage({
     },
   });
 
-  const recommendations = await getInventoryDemandRecommendations({
-    itemIds: allItems.map((item) => item.id),
-    includeInactive: true,
-  });
+  const recommendations = allItems.length
+    ? await getInventoryDemandRecommendations({
+        itemIds: allItems.map((item) => item.id),
+        includeInactive: true,
+      })
+    : [];
   const forecastLabel = recommendations[0]?.forecastLabel ?? "3 months";
   const recommendationMap = new Map(recommendations.map((entry) => [entry.itemId, entry]));
 
@@ -689,7 +594,7 @@ export default async function AdminItemsPage({
         </div>
       ) : null}
 
-      <form className="item-filter"
+      <form className="item-filter" id="item-catalog-filters"
         aria-label="Item filters"
         method="GET"
         style={{
@@ -762,9 +667,10 @@ export default async function AdminItemsPage({
           <button type="submit" style={btnPrimary}>
             Apply Filters
           </button>
-          <Link href="/admin/items" style={{ ...btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
+          {/* Full reset also resets the editable search field and its pending request. */}
+          <a href="/admin/items" style={{ ...btn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
             Reset
-          </Link>
+          </a>
         </div>
       </form>
 
@@ -924,6 +830,7 @@ export default async function AdminItemsPage({
         initialItems={initialItems}
         createdSku={createdSku}
         page={page}
+        query={qRaw}
         perPage={perPage}
         total={total}
         forecastLabel={forecastLabel}

@@ -10,6 +10,8 @@ import { prisma } from "@/app/lib/prisma";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import PrintLabelButton from "@/app/maintenance/room-diagrams/quick-count/PrintLabelButton";
 import LocationSelector from "@/app/maintenance/room-diagrams/quick-count/LocationSelector";
+import { inventoryItemSearchMatches } from "@/app/lib/inventory-search";
+import QuickCountSearchField from "./QuickCountSearchField";
 import RowSaveButton from "@/app/maintenance/room-diagrams/quick-count/RowSaveButton";
 
 type SessionShape = {
@@ -29,6 +31,8 @@ type ParsedSkuSlot = {
 type ItemRow = {
   id: string;
   sku: string;
+  labelNumber: number;
+  partNumber: string | null;
   name: string;
   category: string | null;
   onHandQty: number;
@@ -77,45 +81,6 @@ function prettyCode(value: string): string {
 
 function locationLabel(code: string): string {
   return `Location #${prettyCode(code)}`;
-}
-
-function normalizeSearchText(v: string): string {
-  return (v || "")
-    .normalize("NFKC")
-    .replace(/[‐‑‒–—−]/g, "-")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function tokenizeQuery(q: string): string[] {
-  const normalized = normalizeSearchText(q);
-  if (!normalized) return [];
-  return normalized
-    .split(/[ \-]+/g)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2);
-}
-
-function rowSearchText(row: SlotRow): string {
-  return normalizeSearchText(
-    [
-      row.id,
-      row.sku,
-      row.name ?? "",
-      row.category ?? "",
-      String(row.onHandQty ?? ""),
-      String(row.minQty ?? ""),
-      `${row.slot.location} ${row.slot.shelf} ${row.slot.bin}`,
-    ].join(" "),
-  );
-}
-
-function rowMatchesQuery(row: SlotRow, q: string): boolean {
-  const tokens = tokenizeQuery(q);
-  if (tokens.length === 0) return true;
-  const hay = rowSearchText(row);
-  return tokens.every((tok) => hay.includes(tok));
 }
 
 export default async function QuickCountEditorPage({
@@ -300,6 +265,8 @@ export default async function QuickCountEditorPage({
     select: {
       id: true,
       sku: true,
+      labelNumber: true,
+      partNumber: true,
       name: true,
       category: true,
       onHandQty: true,
@@ -329,7 +296,6 @@ export default async function QuickCountEditorPage({
         row.slot.shelf === selectedShelf &&
         row.slot.bin === selectedBin
     )
-    .filter((row) => rowMatchesQuery(row, q))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const selectedPath = `/maintenance/room-diagrams/quick-count?${new URLSearchParams({
@@ -364,7 +330,7 @@ export default async function QuickCountEditorPage({
   ).sort((a, b) => Number(a) - Number(b));
 
   return (
-    <main>
+    <main data-quick-count-search>
       <div style={{ maxWidth: 1320, margin: "0 auto", display: "grid", gap: 12 }}>
         <section
           style={{
@@ -445,10 +411,10 @@ export default async function QuickCountEditorPage({
             <input type="hidden" name="loc" value={selectedLocation} />
             <input type="hidden" name="shelf" value={selectedShelf} />
             <input type="hidden" name="bin" value={selectedBin} />
-            <input
-              name="q"
+            <QuickCountSearchField
+              items={selectedRows.map(({ id, sku, labelNumber, partNumber, name, category }) => ({ id, sku, labelNumber, partNumber, name, category }))}
               defaultValue={q}
-              placeholder="Search items in this location/shelf/bin"
+              placeholder="Filter this bin as you type, e.g. oven, 369"
               style={{
                 flex: "1 1 320px",
                 minWidth: 240,
@@ -474,6 +440,7 @@ export default async function QuickCountEditorPage({
               Search
             </button>
             <Link
+              data-quick-count-clear="true"
               href={`/maintenance/room-diagrams/quick-count?${new URLSearchParams({
                 loc: selectedLocation,
                 shelf: selectedShelf,
@@ -571,10 +538,11 @@ export default async function QuickCountEditorPage({
 
           {selectedRows.length === 0 ? (
             <div style={{ marginTop: 10, opacity: 0.8 }}>
-              {q ? "No matching items in this bin for the current search." : "No items assigned to this bin."}
+              No items assigned to this bin.
             </div>
           ) : (
             <div style={{ marginTop: 10, overflowX: "auto" }}>
+              <p role="status" data-quick-count-no-match hidden={!q || selectedRows.some((row) => inventoryItemSearchMatches(row, q))}>No matching items in this bin.</p>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
                   <tr>
@@ -603,7 +571,7 @@ export default async function QuickCountEditorPage({
                     };
                     const rowFormId = `slot-form-${row.id}`;
                     return (
-                      <tr key={row.id}>
+                      <tr key={row.id} data-quick-count-item={row.id} hidden={Boolean(q) && !inventoryItemSearchMatches(row, q)}>
                         <td
                           style={{
                             padding: 8,

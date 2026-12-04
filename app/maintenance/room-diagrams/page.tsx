@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { InvoiceVendor, Permission, Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
 
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { inventoryItemSearchMatches } from "@/app/lib/inventory-search";
 import { authOptions } from "@/app/lib/auth";
 import { parseSkuRoomParts } from "@/app/lib/item-sku";
 import { prisma } from "@/app/lib/prisma";
@@ -25,6 +27,7 @@ type ParsedSkuSlot = {
 type ItemRow = {
   id: string;
   sku: string;
+  labelNumber: number;
   partNumber: string | null;
   vendor: InvoiceVendor;
   name: string;
@@ -117,70 +120,6 @@ function countItemsForShelf(rows: SlotRow[], location: string, shelf: string): n
   return rows.filter((r) => r.slot.location === location && r.slot.shelf === shelf).length;
 }
 
-function normalizeSearchText(v: string): string {
-  return (v || "")
-    .normalize("NFKC")
-    .replace(/[‐‑‒–—−]/g, "-")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function tokenizeQuery(q: string): string[] {
-  const normalized = normalizeSearchText(q);
-  if (!normalized) return [];
-
-  return normalized
-    .split(/[ \-]+/g)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2);
-}
-
-function rowSearchText(row: SlotRow): string {
-  const vendorLabel =
-    row.vendor === "AMERICAN_PLUS"
-      ? "american plus"
-      : row.vendor === "SUCCESS_PLUS"
-        ? "success plus"
-        : String(row.vendor ?? "").toLowerCase();
-
-  const taxableStr = row.taxable ? "taxable yes" : "taxable no";
-  const activeStr = row.active ? "active yes" : "active no";
-  const reorderIgnoredStr = row.reorderIgnored ? "reorder ignored yes" : "reorder ignored no";
-
-  return normalizeSearchText(
-    [
-      row.id,
-      row.sku,
-      row.partNumber ?? "",
-      vendorLabel,
-      row.name ?? "",
-      row.category ?? "",
-      row.description ?? "",
-      row.manufacturer ?? "",
-      row.orderFrom ?? "",
-      row.webUrl ?? "",
-      String(row.cost ?? ""),
-      String(row.price ?? ""),
-      taxableStr,
-      activeStr,
-      reorderIgnoredStr,
-      `${row.slot.location} ${row.slot.shelf} ${row.slot.bin}`,
-      String(row.onHandQty ?? ""),
-      String(row.usedQty ?? ""),
-      String(row.minQty ?? ""),
-      String(row.orderedQty ?? ""),
-    ].join(" "),
-  );
-}
-
-function rowMatchesQuery(row: SlotRow, q: string): boolean {
-  const tokens = tokenizeQuery(q);
-  if (tokens.length === 0) return true;
-  const hay = rowSearchText(row);
-  return tokens.every((tok) => hay.includes(tok));
-}
-
 export default async function MaintenanceRoomDiagramsPage({
   searchParams,
 }: {
@@ -212,6 +151,7 @@ export default async function MaintenanceRoomDiagramsPage({
     select: {
       id: true,
       sku: true,
+      labelNumber: true,
       partNumber: true,
       vendor: true,
       name: true,
@@ -245,7 +185,7 @@ export default async function MaintenanceRoomDiagramsPage({
   const selectedItemId = String(firstParam(paramsRaw, "item") ?? "").trim();
 
   const filteredRows = q
-    ? slotRows.filter((row) => rowMatchesQuery(row, q))
+    ? slotRows.filter((row) => inventoryItemSearchMatches(row, q))
     : [];
 
   const selectedItem =
@@ -343,16 +283,16 @@ export default async function MaintenanceRoomDiagramsPage({
         </section>
 
         <section style={{ border: "1px solid var(--border)", borderRadius: 14, background: "var(--surface)", boxShadow: "var(--shadow)", padding: 12 }}>
-          <form style={{ display: "grid", gap: 8 }}>
+          <form method="get" style={{ display: "grid", gap: 8 }}>
             <label htmlFor="room-diagram-search" style={{ fontWeight: 800 }}>
               Search Part (SKU or Name)
             </label>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <input
+              <LiveInventorySearchField
                 id="room-diagram-search"
                 name="q"
                 defaultValue={q}
-                placeholder="Search ID, SKU, part #, name, category, vendor, mfg, order from..."
+                placeholder="Search SKU, part number, name or category (oven, 369)"
                 style={{
                   width: "min(520px, 100%)",
                   padding: "8px 10px",

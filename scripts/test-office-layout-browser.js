@@ -40,6 +40,7 @@ const getPerms = () => {
 function load() {
   const original = Module._load;
   const mock = {
+    "next/navigation": { useRouter: () => ({ replace() {} }), redirect: (href) => { throw Error("Unexpected redirect: " + href); } },
     "next-auth": { getServerSession: async () => ({ user: { email: "office@example.test" } }) },
     "next/link": ({ href, children, className, style }) => el("a", { href, className, style }, children),
     "@/app/lib/auth": { authOptions: {} },

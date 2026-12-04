@@ -1,3 +1,4 @@
+import { inventorySearchSql } from "./inventory-search-sql";
 import { Prisma } from "@prisma/client";
 import { pendingInventoryOrderTotalsSql } from "./inventory-pending-orders";
 
@@ -30,8 +31,6 @@ export type NeedsOrderingRow = {
 // historical Ordered total. Old order-more flags are hidden unless requested;
 // the age limit applies only to flags, so stock shortages remain visible.
 export function needsOrderingReportQuery(q = "", includeIgnored = false, includeOlderFlags = false): Prisma.Sql {
-  const search = q.trim();
-  const like = `%${search}%`;
   return Prisma.sql`
     WITH tech_req AS (
       SELECT ia."itemId", COUNT(*)::int AS "openTechRequests",
@@ -69,12 +68,7 @@ export function needsOrderingReportQuery(q = "", includeIgnored = false, include
         i."minQty" > (i."onHandQty" + COALESCE(p."pendingOrderedQty", 0))
         OR COALESCE(t."openTechRequests", 0) > 0
       )
-      AND ${search ? Prisma.sql`(
-        i."sku" ILIKE ${like} OR i."name" ILIKE ${like}
-        OR COALESCE(i."partNumber", '') ILIKE ${like}
-        OR COALESCE(i."orderFrom", '') ILIKE ${like}
-        OR COALESCE(i."manufacturer", '') ILIKE ${like}
-      )` : Prisma.sql`TRUE`}
+      AND ${inventorySearchSql(q)}
       AND ${includeIgnored ? Prisma.sql`TRUE` : Prisma.sql`i."reorderIgnored" = false`}
     ORDER BY i."reorderIgnored" ASC, i."sku" ASC
   `;

@@ -1,3 +1,5 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { buildCheckoutSearchWhere } from "@/app/lib/inventory-checkout-search";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -127,23 +129,7 @@ export default async function CheckoutOrdersReportPage({
           },
         }
       : {}),
-    ...(q
-      ? {
-          OR: [
-            { id: { contains: q, mode: "insensitive" } },
-            { skuSnapshot: { contains: q, mode: "insensitive" } },
-            { partNumberSnapshot: { contains: q, mode: "insensitive" } },
-            { nameSnapshot: { contains: q, mode: "insensitive" } },
-            { item: { sku: { contains: q, mode: "insensitive" } } },
-            { item: { name: { contains: q, mode: "insensitive" } } },
-            { item: { partNumber: { contains: q, mode: "insensitive" } } },
-            { storeName: { contains: q, mode: "insensitive" } },
-            { createdByName: { contains: q, mode: "insensitive" } },
-            { note: { contains: q, mode: "insensitive" } },
-            { voidNote: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    ...buildCheckoutSearchWhere(q, true),
   };
 
   const totalTickets = dateRange.error ? 0 : await prisma.partsCheckoutTicket.count({ where });
@@ -231,7 +217,7 @@ export default async function CheckoutOrdersReportPage({
 
         <form method="get" style={{ marginTop: 12, display: "grid", gap: 10 }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-            <input name="q" defaultValue={q} placeholder="Search id, sku, part #, item, store, tech, notes..." style={{ padding: "10px 12px", borderRadius: 10, border }} />
+            <LiveInventorySearchField name="q" defaultValue={q} aria-label="Search checkout orders" placeholder="Search id, sku, part #, item, store, tech, notes..." style={{ padding: "10px 12px", borderRadius: 10, border }} />
 
             <select name="status" defaultValue={status} style={{ padding: "10px 12px", borderRadius: 10, border }}>
               <option value="all">All Statuses</option>

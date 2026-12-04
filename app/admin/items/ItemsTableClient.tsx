@@ -1,7 +1,9 @@
 // app/admin/items/ItemsTableClient.tsx
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { inventoryItemSearchMatches } from "@/app/lib/inventory-search";
 import {
   buildStructuredSku,
   isValidSkuLocationPart,
@@ -249,6 +251,7 @@ function parseMoneyToNumber(s: string): number | null {
 
 type ItemRow = {
   id: string;
+  labelNumber?: number | null;
   sku: string;
   partNumber: string | null;
   vendor?: Vendor | null;
@@ -478,6 +481,7 @@ export default function ItemsTableClient({
   initialItems,
   createdSku,
   page,
+  query,
   perPage,
   total,
   forecastLabel,
@@ -487,6 +491,7 @@ export default function ItemsTableClient({
   initialItems: ItemRow[];
   createdSku: string | null;
   page: number;
+  query: string;
   perPage: number;
   total: number;
   forecastLabel: string;
@@ -497,17 +502,13 @@ export default function ItemsTableClient({
 }) {
   type ActionsMenuPosition = { top: number; left: number };
 
-  const [rows, setRows] = useState<ItemRow[]>(initialItems ?? []);
-  const [urlQ, setUrlQ] = useState<string>(() => {
-    if (typeof window === "undefined") return "";
-    return readQFromLocation();
-  });
-
-  // Search UI value
-  const [qInput, setQInput] = useState<string>(() => {
-    if (typeof window === "undefined") return "";
-    return readQFromLocation();
-  });
+  const router = useRouter();
+  const [isNavigating, startNavigation] = useTransition();
+  const [rows, setRows] = useState<ItemRow[]>(initialItems);
+  const [rowsSource, setRowsSource] = useState(initialItems);
+  const [qInput, setQInput] = useState(query);
+  const requestedQuery = useRef<string | null>(null);
+  const searchTimer = useRef<number | null>(null);
 
   // Edit
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -569,8 +570,8 @@ export default function ItemsTableClient({
 
   // Treat new server snapshot as authoritative + prevent stale ops across pages
   useEffect(() => {
-    setRows(initialItems ?? []);
-    setUrlQ(readQFromLocation());
+    setRows(initialItems);
+    setRowsSource(initialItems);
     clearSelection();
     cancelEdit();
     closeHistory();
@@ -579,7 +580,7 @@ export default function ItemsTableClient({
   useEffect(() => {
     const onPop = () => {
       const nextQ = readQFromLocation();
-      setUrlQ(nextQ);
+      requestedQuery.current = null;
       setQInput(nextQ);
     };
     window.addEventListener("popstate", onPop);
@@ -643,8 +644,54 @@ export default function ItemsTableClient({
     setOpenActionsForId(rowId);
   }
 
-  const searchSyncPending = (qInput || "").trim() !== urlQ;
-  const viewRows = useMemo(() => rows, [rows]);
+  const search = qInput.trim();
+  const searchSyncPending = search !== query || isNavigating;
+  // Don't let a debounced navigation discard an unfinished inline edit.
+  const searchLocked = editingId !== null || historyForId !== null || saving || bulkBusy;
+  const currentRows = rowsSource === initialItems ? rows : initialItems;
+  const viewRows = useMemo(
+    () => searchSyncPending ? currentRows.filter((row) => inventoryItemSearchMatches(row, search)) : currentRows,
+    [currentRows, search, searchSyncPending],
+  );
+
+  const applySearch = useCallback((nextQ: string) => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    if (searchLocked) return;
+    const p = new URLSearchParams(window.location.search);
+    if (nextQ) p.set("q", nextQ);
+    else p.delete("q");
+    p.set("page", "1");
+    requestedQuery.current = nextQ;
+    startNavigation(() => router.replace(`${window.location.pathname}?${p.toString()}`, { scroll: false }));
+  }, [router, searchLocked]);
+
+  useEffect(() => {
+    if (searchLocked) return;
+    const lastRequest = requestedQuery.current;
+    if (search === query && (lastRequest === null || lastRequest === search)) return;
+    // Don't restart the same navigation when an older result reaches us.
+    if (search === lastRequest && isNavigating) return;
+    searchTimer.current = window.setTimeout(() => applySearch(search), 300);
+    return () => {
+      if (searchTimer.current !== null) {
+        window.clearTimeout(searchTimer.current);
+        searchTimer.current = null;
+      }
+    };
+  }, [applySearch, isNavigating, query, search, searchLocked]);
+
+  useEffect(() => {
+    const filters = document.getElementById("item-catalog-filters");
+    const onFormData = (event: FormDataEvent) => {
+      if (search) event.formData.set("q", search);
+      else event.formData.delete("q");
+    };
+    filters?.addEventListener("formdata", onFormData);
+    return () => filters?.removeEventListener("formdata", onFormData);
+  }, [search]);
 
   const mismatchCount = useMemo(
     () =>
@@ -679,18 +726,6 @@ export default function ItemsTableClient({
   function goToPage(nextPage: number) {
     const p = new URLSearchParams(window.location.search);
     p.set("page", String(Math.max(1, Math.min(totalPages, nextPage))));
-    window.location.assign(`${window.location.pathname}?${p.toString()}`);
-  }
-
-  function applySearch(nextQ: string) {
-    // Optional server-side search (keeps URL in sync) — you can still press Enter / click Search
-    const p = new URLSearchParams(window.location.search);
-    const v = nextQ.trim();
-
-    if (v) p.set("q", v);
-    else p.delete("q");
-
-    p.set("page", "1");
     window.location.assign(`${window.location.pathname}?${p.toString()}`);
   }
 
@@ -1163,7 +1198,7 @@ export default function ItemsTableClient({
         background: surface,
       }}
     >
-      {mismatchCount > 0 ? (
+      {!searchSyncPending && mismatchCount > 0 ? (
         <div
           style={{
             padding: 12,
@@ -1184,7 +1219,7 @@ export default function ItemsTableClient({
       ) : null}
 
       {/* Bulk actions strip */}
-      {canEdit && selectedOnPage.length > 0 ? (
+      {!searchSyncPending && canEdit && selectedOnPage.length > 0 ? (
         <div
           style={{
             padding: 10,
@@ -1287,26 +1322,16 @@ export default function ItemsTableClient({
       {/* Pagination + search strip */}
       <div style={{ padding: 10, borderBottom: "1px solid var(--border)", background: surface }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <div style={{ fontSize: 12, opacity: 0.85 }}>
-            {(total ?? 0).toLocaleString()} results • page {page ?? 1} / {Math.max(1, Math.ceil((total || 0) / (perPage || 25)))}
-            {qInput.trim() ? (
-              <>
-                {" "}
-                • showing <b>{viewRows.length}</b> on this page
-              </>
-            ) : null}
-            {searchSyncPending ? (
-              <>
-                {" "}
-                • searching all items...
-              </>
-            ) : null}
+          <div role="status" style={{ fontSize: 12, opacity: 0.85 }}>
+            {searchSyncPending
+              ? "Searching the full catalog…"
+              : `${total.toLocaleString()} results • page ${page} / ${totalPages}`}
           </div>
 
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
             <button
               onClick={() => goToPage(page - 1)}
-              disabled={page <= 1}
+              disabled={searchSyncPending || page <= 1}
               style={{
                 padding: "6px 10px",
                 borderRadius: 10,
@@ -1321,7 +1346,7 @@ export default function ItemsTableClient({
             </button>
             <button
               onClick={() => goToPage(page + 1)}
-              disabled={page >= Math.max(1, Math.ceil((total || 0) / (perPage || 25)))}
+              disabled={searchSyncPending || page >= totalPages}
               style={{
                 padding: "6px 10px",
                 borderRadius: 10,
@@ -1341,7 +1366,7 @@ export default function ItemsTableClient({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            applySearch(qInput);
+            applySearch(search);
           }}
           style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
         >
@@ -1350,7 +1375,10 @@ export default function ItemsTableClient({
             aria-label="Search the item catalog"
             value={qInput}
             onChange={(e) => setQInput(e.target.value)}
-            placeholder="Search item #, ID, SKU, part #, name, category, vendor, mfg, order from…"
+            disabled={searchLocked}
+            maxLength={120}
+            aria-describedby="item-catalog-tip"
+            placeholder="Name, part number, SKU or item # (e.g. oven, 369)"
             style={{
               width: "min(460px, 100%)",
               minWidth: 0,
@@ -1375,8 +1403,9 @@ export default function ItemsTableClient({
               fontWeight: 900,
             }}
             title="Search the full item catalog"
+            disabled={searchLocked}
           >
-            {searchSyncPending ? "Apply Search" : "Search"}
+            Search
           </button>
           <button
             type="button"
@@ -1394,17 +1423,23 @@ export default function ItemsTableClient({
               cursor: "pointer",
             }}
             title="Clear search"
+            disabled={searchLocked || (!qInput && !query)}
           >
             Clear
           </button>
         </form>
+        <p id="item-catalog-tip" style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 12 }}>
+          {searchLocked
+            ? "Finish or cancel the current item action before starting a new search."
+            : "Results update as you type. Add spaces or commas to require all terms."}
+        </p>
       </div>
 
       {saveError ? (
         <div style={{ padding: 12, borderBottom: "1px solid var(--border)", color: danger }}>{saveError}</div>
       ) : null}
 
-      <div style={{ overflowX: "auto", overflowY: "visible", width: "100%" }}>
+      <div inert={searchSyncPending} aria-busy={searchSyncPending} style={{ overflowX: "auto", overflowY: "visible", width: "100%" }}>
         <style>{`
           [data-items-table] th {
             white-space: nowrap !important;
@@ -2366,7 +2401,7 @@ export default function ItemsTableClient({
             {viewRows.length === 0 ? (
               <tr>
                 <td colSpan={COLS} style={{ padding: 16, opacity: 0.8 }}>
-                  {searchSyncPending ? "Searching all items..." : "No results."}
+                  {searchSyncPending ? "Checking all items…" : "No results."}
                 </td>
               </tr>
             ) : null}

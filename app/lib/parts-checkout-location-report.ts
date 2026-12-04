@@ -1,5 +1,5 @@
+import { buildInventorySearchConditions, parseInventoryItemSearch } from "@/app/lib/inventory-search";
 import { Prisma } from "@prisma/client";
-import { parseItemLabelNumberSearchTerm } from "@/app/lib/item-label-number";
 import { prisma } from "@/app/lib/prisma";
 import { reportDateRange } from "@/app/lib/report-date-range";
 
@@ -36,27 +36,23 @@ function filtersAndWhere(raw: PartsLocationFilters, locationId?: string) {
   const dateRange = reportDateRange(from, to);
   const dateError = dateRange.error ? "Enter a valid date range with From on or before To." : null;
 
-  const tokens = itemId ? [] : q.split(/\s+/).filter(Boolean).slice(0, 12);
-  const searchFilters: Prisma.PartsCheckoutTicketWhereInput[] = [];
-  for (const token of tokens) {
+  const tokens = itemId ? [] : parseInventoryItemSearch(q);
+  const matches = itemId ? [] : buildInventorySearchConditions(q);
+  const searchFilters: Prisma.PartsCheckoutTicketWhereInput[] = tokens.map((token, index) => {
     const match = { contains: token, mode: "insensitive" as const };
-    const labelNumber = parseItemLabelNumberSearchTerm(token);
-    searchFilters.push({ OR: [
-      { skuSnapshot: match }, { partNumberSnapshot: match }, { nameSnapshot: match },
-      { item: { OR: [
-        { id: match }, { sku: match }, { partNumber: match }, { name: match },
-        { category: match }, { description: match }, { manufacturer: match },
-        { orderFrom: match }, { webUrl: match },
-        ...(labelNumber === null ? [] : [{ labelNumber }]),
-      ] } },
-    ] });
+    return { OR: [{ skuSnapshot: match }, { partNumberSnapshot: match }, { nameSnapshot: match }, { item: { is: matches[index] } }] };
+  });
+  if (q && !itemId && !tokens.length) searchFilters.push({ id: { in: [] } });
+  if (category) {
+    const categories = parseInventoryItemSearch(category);
+    if (!categories.length) searchFilters.push({ id: { in: [] } });
+    else searchFilters.push({ item: { is: { AND: categories.map((term) => ({ category: { contains: term, mode: "insensitive" as const } })) } } });
   }
 
   const where: Prisma.PartsCheckoutTicketWhereInput = {
     status: { not: "VOIDED" },
     ...(locationId ? { storeId: locationId } : {}),
     ...(itemId ? { itemId } : {}),
-    ...(category ? { item: { category: { contains: category, mode: "insensitive" } } } : {}),
     ...(searchFilters.length ? { AND: searchFilters } : {}),
     ...(dateRange.from || dateRange.toExclusive ? { createdAt: {
       ...(dateRange.from ? { gte: dateRange.from } : {}),

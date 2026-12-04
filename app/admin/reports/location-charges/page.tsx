@@ -1,3 +1,4 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -138,7 +139,7 @@ export default async function LocationChargesReportPage({
             </select>
           </label>
           <label style={{ display: "grid", gap: 5 }}>Search within report
-            <input type="search" name="q" defaultValue={q} placeholder="Item, SKU, part #, invoice, location" style={{ padding: 9, borderRadius: 8, border }} />
+            <LiveInventorySearchField name="q" defaultValue={q} placeholder="Item, SKU, part #, invoice, location" style={{ padding: 9, borderRadius: 8, border }} />
           </label>
         </div>
         {dateError ? <p role="alert" style={{ color: "#dc2626", margin: 0 }}>Enter valid dates with From on or before To.</p> : null}

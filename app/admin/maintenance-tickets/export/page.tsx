@@ -1,3 +1,4 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 // app/admin/maintenance-tickets/export/page.tsx
 import { authOptions } from "@/app/lib/auth";
 import { canAccessAdmin } from "@/app/lib/admin-access";
@@ -100,7 +101,7 @@ export default async function MaintenanceTicketsExportPage({
 
           <label style={{ display: "grid", gap: 6 }}>
             <span style={{ fontWeight: 800 }}>Search (optional)</span>
-            <input
+            <LiveInventorySearchField
               name="q"
               defaultValue={q}
               placeholder="Ticket ID, store, tech, SKU, part #, item name…"

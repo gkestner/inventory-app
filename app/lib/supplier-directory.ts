@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { inventoryTextSearchMatches } from "@/app/lib/inventory-search";
 
 import { cleanSupplierDisplayName, normalizeSupplierKey } from "@/app/lib/suppliers";
 
@@ -19,14 +20,16 @@ export type SupplierDirectoryRow = {
   notes: string | null;
   aliases: string[];
   partLabels: string[];
+  partSearch: string[];
   orderCount: number;
   latestOrderAt: Date | null;
   hasProfile: boolean;
 };
 
-type SupplierBucket = Omit<SupplierDirectoryRow, "aliases" | "partLabels"> & {
+type SupplierBucket = Omit<SupplierDirectoryRow, "aliases" | "partLabels" | "partSearch"> & {
   aliases: Set<string>;
   partLabels: Set<string>;
+  partSearch: Set<string>;
 };
 
 export function parseSupplierSort(value: string | null | undefined): SupplierDirectorySort {
@@ -61,6 +64,7 @@ function addNameToBucket(buckets: Map<string, SupplierBucket>, rawName: string |
       notes: null,
       aliases: new Set<string>(),
       partLabels: new Set<string>(),
+      partSearch: new Set<string>(),
       orderCount: 0,
       latestOrderAt: null,
       hasProfile: false,
@@ -76,6 +80,12 @@ function partLabel(item: { sku: string; partNumber: string | null; name: string 
   return `${item.sku}${item.partNumber ? ` - ${item.partNumber}` : ""} - ${item.name}`;
 }
 
+function addPart(bucket: SupplierBucket, item: Parameters<typeof partLabel>[0] & { category: string | null }) {
+  const label = partLabel(item);
+  bucket.partLabels.add(label);
+  bucket.partSearch.add([label, item.category].filter(Boolean).join(" "));
+}
+
 export async function loadSupplierDirectory(db: PrismaClient): Promise<SupplierDirectoryRow[]> {
   const [profiles, orderRows, itemRows] = await Promise.all([
     db.supplier.findMany({
@@ -89,7 +99,7 @@ export async function loadSupplierDirectory(db: PrismaClient): Promise<SupplierD
       select: {
         supplierName: true,
         orderedAt: true,
-        item: { select: { sku: true, partNumber: true, name: true } },
+        item: { select: { sku: true, partNumber: true, name: true, category: true } },
       },
       orderBy: { orderedAt: "desc" },
     }),
@@ -102,6 +112,7 @@ export async function loadSupplierDirectory(db: PrismaClient): Promise<SupplierD
         sku: true,
         partNumber: true,
         name: true,
+        category: true,
       },
       orderBy: { name: "asc" },
     }),
@@ -135,19 +146,20 @@ export async function loadSupplierDirectory(db: PrismaClient): Promise<SupplierD
     if (!bucket) continue;
     bucket.orderCount += 1;
     if (!bucket.latestOrderAt || order.orderedAt > bucket.latestOrderAt) bucket.latestOrderAt = order.orderedAt;
-    if (order.item) bucket.partLabels.add(partLabel(order.item));
+    if (order.item) addPart(bucket, order.item);
   }
 
   for (const item of itemRows) {
     const bucket = addNameToBucket(buckets, item.orderFrom);
     if (!bucket) continue;
-    bucket.partLabels.add(partLabel(item));
+    addPart(bucket, item);
   }
 
   return Array.from(buckets.values()).map((supplier) => ({
     ...supplier,
     aliases: Array.from(supplier.aliases).sort((a, b) => a.localeCompare(b)),
     partLabels: Array.from(supplier.partLabels).sort((a, b) => a.localeCompare(b)),
+    partSearch: Array.from(supplier.partSearch),
   }));
 }
 
@@ -166,12 +178,11 @@ export function filterSupplierDirectory(rows: SupplierDirectoryRow[], query: str
       supplier.email,
       supplier.partsSummary,
       supplier.notes,
-      ...supplier.partLabels,
     ]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
-    return haystack.includes(q);
+    return inventoryTextSearchMatches(haystack, q) || supplier.partSearch.some((part) => inventoryTextSearchMatches(haystack + " " + part, q));
   });
 }
 

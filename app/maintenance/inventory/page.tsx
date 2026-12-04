@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import { authOptions } from "@/app/lib/auth";
 import { getItemLabelNumberDisplay } from "@/app/lib/item-label-number";
 import {
@@ -62,7 +63,7 @@ export default async function MaintenanceInventoryPage({ searchParams }: {
 
       <form action={maintenanceInventoryPath} method="get" role="search" style={{ ...panel, display: "grid", gap: 10 }}>
         <label htmlFor="part-search" style={{ fontWeight: 800 }}>Part name, part number, SKU, or label number</label>
-        <input id="part-search" name="q" type="search" maxLength={120} defaultValue={q}
+        <LiveInventorySearchField id="part-search" name="q" defaultValue={q} help
           style={{ ...control, display: "block", width: "100%", minWidth: 0, fontWeight: 500 }} />
         <div className="maintenance-stock-actions" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <button type="submit" style={control}>Find parts</button>

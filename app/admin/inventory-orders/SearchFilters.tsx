@@ -1,5 +1,6 @@
 "use client";
 
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import type { CSSProperties, FormEvent } from "react";
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -36,6 +37,7 @@ type Props = {
   defaultPerPage: number;
   values: {
     q: string;
+    showAdded: string;
     phase: string;
     itemId: string;
     supplier: string;
@@ -90,16 +92,13 @@ export default function SearchFilters({ items, users, locations, phases, default
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
+  const [isClearing, startClearTransition] = useTransition();
+  const [clearRevision, setClearRevision] = useState(0);
   const [isOpen, setIsOpen] = useState(() => hasActiveFilters(values, defaultPerPage));
-  const [qInput, setQInput] = useState(values.q);
 
   useEffect(() => {
     if (hasActiveFilters(values, defaultPerPage)) setIsOpen(true);
   }, [defaultPerPage, values]);
-
-  useEffect(() => {
-    setQInput(values.q);
-  }, [values.q]);
 
   const border = "1px solid rgba(128,128,128,0.25)";
   const surface = "var(--background)";
@@ -155,7 +154,8 @@ export default function SearchFilters({ items, users, locations, phases, default
 
     const formData = new FormData(event.currentTarget);
     const submitValues: Props["values"] = {
-      q: qInput,
+      q: String(formData.get("q") ?? "").trim(),
+      showAdded: values.showAdded,
       phase: String(formData.get("phase") ?? "").trim(),
       itemId: String(formData.get("itemId") ?? "").trim(),
       supplier: String(formData.get("supplier") ?? "").trim(),
@@ -172,8 +172,8 @@ export default function SearchFilters({ items, users, locations, phases, default
 
   function handleClear() {
     setIsOpen(false);
-    setQInput("");
-    startTransition(() => {
+    setClearRevision((revision) => revision + 1);
+    startClearTransition(() => {
       router.replace(pathname, { scroll: false });
     });
   }
@@ -202,14 +202,16 @@ export default function SearchFilters({ items, users, locations, phases, default
       <div style={{ marginTop: 10, border, borderRadius: 14, background: surface, padding: 12 }}>
         <div style={{ fontWeight: 900, marginBottom: 8, fontSize: 14 }}>Search & Filters</div>
 
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10 }}>
+        <form method="get" onSubmit={handleSubmit} style={{ display: "grid", gap: 10 }}>
+          <input type="hidden" name="showAdded" value={values.showAdded} />
           <div style={wrapRow}>
             <label style={{ ...controlLabel, ...flexItem(240, 2) }}>
               Search
-              <input
+              <LiveInventorySearchField
+                key={clearRevision}
                 name="q"
-                value={qInput}
-                onChange={(event) => setQInput(event.target.value)}
+                defaultValue={isClearing ? "" : values.q}
+                resetParams={["page"]}
                 placeholder="Search item #, ID, SKU, part #, name, category, supplier, mfg, order from..."
                 style={controlBase}
               />
@@ -297,10 +299,10 @@ export default function SearchFilters({ items, users, locations, phases, default
             </label>
 
             <div style={{ ...flexItem(260, 1), display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button type="submit" style={btn} disabled={isPending}>
+              <button type="submit" style={btn} disabled={isPending || isClearing}>
                 Apply
               </button>
-              <button type="button" onClick={handleClear} style={btn} disabled={isPending}>
+              <button type="button" onClick={handleClear} style={btn} disabled={isPending || isClearing}>
                 Clear
               </button>
             </div>

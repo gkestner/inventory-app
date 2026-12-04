@@ -31,12 +31,15 @@ function getPages() {
       findMany: async () => [],
     },
     workOrder: { findMany: async () => [workOrder], findFirst: async () => activeOrder ? { ...workOrder, status: "DRAFT", endTime: null } : null },
-    item: { findMany: async () => [item] },
+    item: { findMany: async ({ select }) => [
+      Object.fromEntries(Object.entries(item).filter(([key]) => select?.[key])),
+    ] },
     location: { findMany: async () => [store] },
     partsCheckoutTicket: { findMany: async () => [] },
   };
   const mock = {
     "next-auth": { getServerSession: async () => ({ user: { email: "tech@example.test", id: technician } }) },
+    "next/navigation": { useRouter: () => ({ replace() {} }), usePathname: () => "/maintenance/inventory" },
     "next/link": ({ href, children, "aria-label": ariaLabel }) => createElement("a", { href, "aria-label": ariaLabel }, children),
     "@/app/lib/auth": { authOptions: {} },
     "@/app/lib/prisma": { prisma: db },
@@ -53,7 +56,10 @@ function getPages() {
       buildChecklistItemIdSet: () => new Set(),
       formatChecklistSelectionSummary: () => "",
     },
-    "@/app/admin/inventory-orders/ItemPicker": ({ name }) => createElement("input", { name, "aria-label": "Part picker", defaultValue: item.id }),
+    "@/app/admin/inventory-orders/ItemPicker": ({ name, items }) => createElement("input", {
+      name, "aria-label": "Part picker", defaultValue: items[0]?.id ?? "",
+      "data-fixture-label-number": items[0]?.labelNumber,
+    }),
     "@/app/components/WorkOrderEquipmentSelector": () => null,
     "@/app/components/WorkOrderNotes": ({ initialNotes }) => createElement("textarea", { name: "notes", defaultValue: initialNotes }),
   };
@@ -133,8 +139,10 @@ async function run() {
 
       await visit("/maintenance/checkout");
       assert.equal(await page.locator('form[action="/api/maintenance/checkout"]').count(), 1);
+      assert.equal(await page.locator('input[name="itemId"]').getAttribute("data-fixture-label-number"), "777");
       await page.getByText("Return a part to inventory", { exact: true }).click();
       assert.equal(await page.locator('form[action="/api/maintenance/checkout/return"]:visible').count(), 1);
+      assert.equal(await page.locator('input[name="returnItemId"]').getAttribute("data-fixture-label-number"), "777");
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
       await visit("/maintenance/inventory?q=replacement");

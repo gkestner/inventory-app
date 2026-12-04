@@ -1,6 +1,6 @@
 {
   "name": "inventory-app",
-  "version": "0.1.28",
+  "version": "0.1.29",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
@@ -21,7 +21,8 @@
     "test:work-orders:history:browser": "node scripts/test-work-order-history-browser.js",
     "test:layout:shared": "node scripts/test-shared-layout-browser.js",
     "test:layout:maintenance": "node scripts/test-maintenance-page-layout-browser.js",
-    "test:layout:office": "node scripts/test-office-layout-browser.js"
+    "test:layout:office": "node scripts/test-office-layout-browser.js",
+    "test:inventory:live:browser": "node scripts/test-live-inventory-search-browser.js"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

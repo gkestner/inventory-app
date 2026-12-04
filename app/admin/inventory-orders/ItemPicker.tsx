@@ -5,6 +5,7 @@ import type { CSSProperties, InputHTMLAttributes } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getItemLabelNumberDisplay } from "@/app/lib/item-label-number";
+import { inventoryItemSearchMatches } from "@/app/lib/inventory-search";
 
 type ItemLite = {
   id: string;
@@ -15,6 +16,9 @@ type ItemLite = {
   category?: string | null;
   manufacturer?: string | null;
   orderFrom?: string | null;
+  description?: string | null;
+  webUrl?: string | null;
+  vendor?: string | null;
 };
 
 type Props = {
@@ -42,21 +46,10 @@ function normalize(s: string): string {
     .toLowerCase();
 }
 
-function tokenize(q: string): string[] {
-  const n = normalize(q).trim().replace(/\s+/g, " ");
-  if (!n) return [];
-  return n.split(/[ \-]+/g).filter(Boolean);
-}
-
 function label(it: ItemLite): string {
   const itemNumber = getItemLabelNumberDisplay(it.labelNumber);
   const itemNumberText = itemNumber ? `ITEM# ${itemNumber} • ` : "";
   return `${itemNumberText}${it.sku}${it.partNumber ? ` • ${it.partNumber}` : ""} • ${it.name}`;
-}
-
-function haystack(it: ItemLite): string {
-  const itemNumber = getItemLabelNumberDisplay(it.labelNumber) ?? "";
-  return normalize([it.id, it.labelNumber ?? "", itemNumber, `item#${itemNumber}`, it.sku, it.partNumber ?? "", it.name, it.category ?? "", it.manufacturer ?? "", it.orderFrom ?? ""].join(" "));
 }
 
 function compactSearchValue(value: string): string {
@@ -106,7 +99,7 @@ export default function ItemPicker({
   defaultQuery = "",
   unselectedQueryName,
   autoFocus = false,
-  placeholder = "Search item #, ID, SKU, part #, name, category, manufacturer…",
+  placeholder = "Search item #, SKU, or name (for example, 369, igniter)",
   inputMode,
   requireExplicitManualEntry = false,
   manualEntryButtonLabel = "Type search",
@@ -149,27 +142,20 @@ export default function ItemPicker({
   }, [defaultItem, defaultQuery, initialId]);
 
   const filtered = useMemo(() => {
-    const toks = tokenize(query);
-    if (toks.length === 0) return items.slice(0, 80);
+    if (!query.trim()) return items.slice(0, 80);
 
-    const out: ItemLite[] = [];
-    for (const it of items) {
-      const h = haystack(it);
+    // The displayed selection is a label, not a fresh search. Keep it available
+    // until the user types again; do not try to match the displayed bullets.
+    const selected = selectedId ? items.find((item) => item.id === selectedId) : undefined;
+    if (selected && query === label(selected)) return [selected];
 
-      let ok = true;
-      for (const t of toks) {
-        if (!h.includes(t)) {
-          ok = false;
-          break;
-        }
-      }
-
-      if (ok) out.push(it);
-      if (out.length >= 120) break;
+    const results: ItemLite[] = [];
+    for (const item of items) {
+      if (inventoryItemSearchMatches(item, query)) results.push(item);
+      if (results.length >= 120) break;
     }
-
-    return out;
-  }, [items, query]);
+    return results;
+  }, [items, query, selectedId]);
 
   useEffect(() => {
     setMounted(true);
@@ -383,7 +369,7 @@ export default function ItemPicker({
         >
           <div style={{ maxHeight: 320, overflowY: "auto" }}>
             {filtered.length === 0 ? (
-              <div style={{ padding: 12, opacity: 0.7 }}>No matches.</div>
+              <div role="status" style={{ padding: 12, opacity: 0.8 }}>No items match all search terms.</div>
             ) : (
               filtered.map((it, idx) => {
                 const active = idx === activeIndex;
@@ -465,7 +451,7 @@ export default function ItemPicker({
 
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
+              setActiveIndex((i) => Math.max(0, Math.min(i + 1, filtered.length - 1)));
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
               setActiveIndex((i) => Math.max(i - 1, 0));

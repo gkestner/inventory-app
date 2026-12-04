@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import { authOptions } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { loadUserPermissions } from "@/app/lib/permissions";
@@ -489,7 +490,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           <div className="inventory-search-row">
             <label style={label}>
               Part name, part number, or SKU
-              <input type="search" name="q" defaultValue={qRaw} maxLength={120} placeholder="Example: Chopper Block or 379007" style={field} />
+              <LiveInventorySearchField name="q" defaultValue={qRaw} placeholder="Example: oven, 369" help style={field} />
             </label>
             <button type="submit" className="inventory-primary" style={btn}>Find parts</button>
             <Link href="/inventory" style={{ ...btn, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>Clear</Link>

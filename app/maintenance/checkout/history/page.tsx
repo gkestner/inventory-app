@@ -1,3 +1,5 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { buildCheckoutSearchWhere, buildCheckoutStoreScope } from "@/app/lib/inventory-checkout-search";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
@@ -155,8 +157,7 @@ export default async function MaintenanceCheckoutHistoryPage({
   });
 
   const where: Prisma.PartsCheckoutTicketWhereInput = {
-    ...(perms.allowAll ? {} : { storeId: { in: allowedStoreIds.length > 0 ? allowedStoreIds : ["__none__"] } }),
-    ...(selectedStoreId ? { storeId: selectedStoreId } : {}),
+    ...buildCheckoutStoreScope(perms.allowAll, allowedStoreIds, selectedStoreId),
     ...(selectedCreatedByUserId ? { createdByUserId: selectedCreatedByUserId } : {}),
     ...(status === "all" ? {} : { status }),
     ...(from || to
@@ -167,20 +168,7 @@ export default async function MaintenanceCheckoutHistoryPage({
           },
         }
       : {}),
-    ...(q
-      ? {
-          OR: [
-            { id: { contains: q, mode: "insensitive" } },
-            { skuSnapshot: { contains: q, mode: "insensitive" } },
-            { partNumberSnapshot: { contains: q, mode: "insensitive" } },
-            { nameSnapshot: { contains: q, mode: "insensitive" } },
-            { storeName: { contains: q, mode: "insensitive" } },
-            { createdByName: { contains: q, mode: "insensitive" } },
-            { note: { contains: q, mode: "insensitive" } },
-            { voidNote: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    ...buildCheckoutSearchWhere(q),
   };
 
   const tickets = await prisma.partsCheckoutTicket.findMany({
@@ -385,8 +373,9 @@ export default async function MaintenanceCheckoutHistoryPage({
 
         <form method="get" style={{ ...card, marginTop: 14, padding: 16, display: "grid", gap: 10 }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
-            <input
+            <LiveInventorySearchField
               name="q"
+              aria-label="Search checkout history"
               defaultValue={q}
               placeholder="Search ticket id, SKU, part #, item, store, user, notes..."
               style={{ padding: "10px 12px", borderRadius: 10, border, background: "var(--background)", color: "var(--foreground)" }}

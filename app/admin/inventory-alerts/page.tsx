@@ -1,3 +1,5 @@
+import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
+import { buildInventoryAlertSearchWhere } from "@/app/lib/inventory-related-search";
 // app/admin/inventory-alerts/page.tsx
 import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
@@ -270,22 +272,7 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
         ? { resolvedAt: { not: null } }
         : {}),
     ...(type === "all" ? {} : { type }),
-    ...(q
-      ? {
-          OR: [
-            { id: { contains: q, mode: "insensitive" } },
-            { storeName: { contains: q, mode: "insensitive" } },
-            { createdByName: { contains: q, mode: "insensitive" } },
-            { resolvedByName: { contains: q, mode: "insensitive" } },
-            { note: { contains: q, mode: "insensitive" } },
-            { checkoutId: { contains: q, mode: "insensitive" } },
-            { item: { id: { contains: q, mode: "insensitive" } } },
-            { item: { sku: { contains: q, mode: "insensitive" } } },
-            { item: { name: { contains: q, mode: "insensitive" } } },
-            { item: { partNumber: { contains: q, mode: "insensitive" } } },
-          ],
-        }
-      : {}),
+    ...buildInventoryAlertSearchWhere(q),
   };
 
   const [total, rows] = await Promise.all([
@@ -381,7 +368,7 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
 
         <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <span style={{ opacity: 0.8 }}>Search</span>
-          <input
+          <LiveInventorySearchField
             name="q"
             defaultValue={q}
             placeholder="sku, item name, store, tech, ticket id…"
