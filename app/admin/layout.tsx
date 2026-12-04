@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { Role, Permission } from "@prisma/client";
 
 import { authOptions } from "@/app/lib/auth";
+import { ADMIN_ENTRY_PERMISSIONS } from "@/app/lib/admin-access";
 import { loadUserPermissions, hasAnyPermission, type LoadedPermissions } from "@/app/lib/permissions";
 import ResponsiveSidebar from "@/app/components/ResponsiveSidebar";
 import SignOutButton from "@/app/components/SignOutButton";
@@ -51,31 +52,7 @@ async function requireAdmin() {
   if (role === Role.ADMIN) return session;
 
   const perms = await loadUserPermissions(session as unknown as Parameters<typeof loadUserPermissions>[0]);
-  const hasAdminAccess =
-    perms.allowAll ||
-    hasAnyPermission(perms, [
-      Permission.ADMIN_VIEW_ITEMS,
-      Permission.ADMIN_VIEW_USERS,
-      ADMIN_VIEW_SUPPLIERS,
-      Permission.ADMIN_VIEW_LOCATIONS,
-      Permission.ADMIN_VIEW_WORK_ORDERS,
-      Permission.ADMIN_VIEW_MAINTENANCE_TICKETS,
-      ADMIN_VIEW_PREVENTATIVE_MAINTENANCE,
-      ADMIN_VIEW_EQUIPMENT_TRACKING,
-      ADMIN_VIEW_COMPANY_VEHICLES,
-      CREATE_COMPANY_VEHICLE_INFO,
-      EDIT_COMPANY_VEHICLE_INFO,
-      ADMIN_VIEW_MAINTENANCE_REQUESTS,
-      ADMIN_VIEW_TEMPERATURE_DASHBOARD,
-      ADMIN_VIEW_REPORT_SLA_BREACHES,
-      ADMIN_VIEW_REPORT_TECHNICIAN_WORKLOAD,
-      ADMIN_VIEW_REPORT_TEMPERATURE_INCIDENTS,
-      ADMIN_VIEW_REPORT_PM_COMPLIANCE,
-      ADMIN_VIEW_REPORT_PARTS_CONSUMPTION_COSTS,
-      ADMIN_VIEW_REPORT_FLEET_TCO,
-      ADMIN_VIEW_REPORT_PERMISSION_COVERAGE,
-      ADMIN_VIEW_REPORT_NOTIFICATION_EFFECTIVENESS,
-    ]);
+  const hasAdminAccess = hasAnyPermission(perms, ADMIN_ENTRY_PERMISSIONS);
 
   if (!hasAdminAccess) redirect("/");
 
