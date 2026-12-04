@@ -1,6 +1,7 @@
 // app/maintenance/layout.tsx
 import type { ReactNode } from "react";
 import Link from "next/link";
+import PartsStationNavLink from "@/app/components/PartsStationNavLink";
 import SiteNavigation from "@/app/components/SiteNavigation";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -119,11 +120,7 @@ export default async function MaintenanceLayout({ children }: { children: ReactN
               </Link>
             ) : null}
 
-            {canCheckout ? (
-              <Link href="/maintenance/checkout" className="site-link">
-                Checkout
-              </Link>
-            ) : null}
+            {canCheckout ? <PartsStationNavLink /> : null}
 
             {canInventory ? (
               <Link href={maintenanceInventoryPath} prefetch={false} className="site-link">

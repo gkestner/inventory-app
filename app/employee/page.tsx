@@ -8,6 +8,7 @@ import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import { VIEW_INVENTORY } from "@/app/lib/permission-constants";
+import { getStoreActions } from "@/app/lib/role-workspaces";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function EmployeeHomePage() {
       Permission.UPDATE_OWN_WORK_ORDERS,
       Permission.SUBMIT_OWN_WORK_ORDERS,
     ]);
+  const canStoreWorkspace = getStoreActions(perms).length > 0;
   const canTravelLog = perms.allowAll || hasAnyPermission(perms, [Permission.VIEW_WORK_ORDERS]);
   const canInventory = perms.allowAll || hasAnyPermission(perms, [VIEW_INVENTORY, Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
 
@@ -105,6 +107,13 @@ export default async function EmployeeHomePage() {
         <h2 style={{ fontSize: 16, fontWeight: 800 }}>Quick Actions</h2>
 
         <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {canStoreWorkspace ? (
+            <Link href="/store" style={{
+              padding: "8px 14px", borderRadius: 10, border,
+              background: "var(--surface-2)", color: "var(--foreground)",
+              fontWeight: 800, textDecoration: "none",
+            }}>Store Workspace</Link>
+          ) : null}
           {canWorkOrders ? (
             <Link
               href="/work-orders"

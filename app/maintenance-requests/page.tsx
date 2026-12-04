@@ -578,8 +578,8 @@ export default async function MaintenanceRequestsPage({
           </div>
         ) : null}
 
-        <section style={{ border: headerBorder, borderRadius: 14, background: "var(--surface)", boxShadow: "var(--shadow)", padding: 14 }}>
-          <h2 style={{ margin: "0 0 10px", fontSize: 20, fontWeight: 900 }}>Create Request</h2>
+        <section id="request-maintenance" aria-labelledby="request-maintenance-heading" style={{ scrollMarginTop: "1rem", border: headerBorder, borderRadius: 14, background: "var(--surface)", boxShadow: "var(--shadow)", padding: 14 }}>
+          <h2 id="request-maintenance-heading" style={{ margin: "0 0 10px", fontSize: 20, fontWeight: 900 }}>Create Request</h2>
           <form action={createRequestAction} style={{ display: "grid", gap: 10 }}>
             <div style={{ display: "grid", gap: 6 }}>
               <label htmlFor="locationId" style={{ fontWeight: 800 }}>
@@ -621,9 +621,9 @@ export default async function MaintenanceRequestsPage({
           </form>
         </section>
 
-        <section style={{ border: headerBorder, borderRadius: 14, background: "var(--surface)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
+        <section id="maintenance-request-log" aria-labelledby="maintenance-request-log-heading" style={{ scrollMarginTop: "1rem", border: headerBorder, borderRadius: 14, background: "var(--surface)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
           <div style={{ padding: 14, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", borderBottom: headerBorder }}>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>
+            <h2 id="maintenance-request-log-heading" style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>
               {isAdmin ? "Running Log" : isMaintenanceMan ? "Assigned + My Requests" : "My Request Log"}
             </h2>
             {isAdmin ? (

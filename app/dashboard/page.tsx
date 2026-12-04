@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 
 import { authOptions } from "@/app/lib/auth";
 import { ADMIN_ENTRY_PERMISSIONS } from "@/app/lib/admin-access";
+import { getOfficeActions, getStoreActions } from "@/app/lib/role-workspaces";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import {
   ADMIN_VIEW_TEMPERATURE_DASHBOARD,
@@ -63,6 +64,8 @@ export default async function DashboardPage() {
 
   const canAdmin =
     perms.allowAll || hasAnyPermission(perms, ADMIN_ENTRY_PERMISSIONS);
+  const canOfficeWorkspace = getOfficeActions(perms).length > 0;
+  const canStoreWorkspace = getStoreActions(perms).length > 0;
   const canInventory = perms.allowAll || hasAnyPermission(perms, [VIEW_INVENTORY, Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
 
   const card: CSSProperties = {
@@ -106,6 +109,24 @@ export default async function DashboardPage() {
       </section>
 
       <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+        {canOfficeWorkspace ? (
+          <article style={card}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Office</h2>
+            <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.45 }}>
+              Purchasing, receiving, order history, and suppliers.
+            </p>
+            <Link href="/office" style={action}>Open Office Workspace</Link>
+          </article>
+        ) : null}
+        {canStoreWorkspace ? (
+          <article style={card}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Store</h2>
+            <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.45 }}>
+              Store maintenance requests and compliance tools.
+            </p>
+            <Link href="/store" style={action}>Open Store Workspace</Link>
+          </article>
+        ) : null}
         {canMaintenanceHub ? (
           <article style={card}>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Maintenance</h2>

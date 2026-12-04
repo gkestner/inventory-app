@@ -398,25 +398,34 @@ export default async function MaintenanceCheckoutPage({
       <style>{`
         .maintenance-parts-page form, .maintenance-parts-page form > label, .maintenance-parts-page form > div { min-width: 0; }
         .maintenance-parts-page :is(input,select,textarea,button,a,summary):focus-visible { outline: 2px solid currentColor !important; outline-offset: 2px; }
-        .maintenance-parts-page .maintenance-parts-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+        .maintenance-parts-page .parts-station-heading { border: 1px solid var(--border); border-radius: 18px; padding: clamp(16px, 4vw, 28px); background: linear-gradient(120deg, color-mix(in srgb, var(--brand) 13%, var(--surface)), var(--surface) 75%); box-shadow: var(--shadow); }
+        .maintenance-parts-page .maintenance-parts-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr)); gap: 8px; margin-top: 14px; }
         .maintenance-parts-page .maintenance-parts-links a { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--foreground); text-decoration: none; font-weight: 800; padding: 8px 12px; }
+
+        .maintenance-parts-page .maintenance-parts-links .station-action { min-height: 56px; gap: 8px; justify-content: space-between; }
+        .maintenance-parts-page .maintenance-parts-links .station-primary { background: #a60e26; color: #fff; border-color: #a60e26; }
+        .maintenance-parts-page .maintenance-parts-links .station-primary:focus-visible { outline-color: var(--foreground) !important; }
+        .maintenance-parts-page .maintenance-parts-links .station-action:hover { text-decoration: underline; }
+        .maintenance-parts-page .parts-history { display: inline-flex; align-items: center; min-height: 44px; color: var(--foreground); margin-top: 4px; }
         .maintenance-parts-page :is(form,details) { scroll-margin-top: 1rem; }
         @media (max-width: 480px) {
           .maintenance-parts-page form > :is(button, a) { width: 100% !important; }
           .maintenance-parts-page form :is(button, summary) { white-space: normal !important; }
         }
       `}</style>
-      <header style={{ marginBottom: 16 }}>
+      <header className="parts-station-heading" style={{ marginBottom: 16 }}>
+        <p style={{ ...helperTextStyle, margin: "0 0 5px", textTransform: "uppercase", fontWeight: 900, letterSpacing: ".12em" }}>Parts Station</p>
         <h1 style={{ fontSize: "clamp(24px, 4vw, 36px)", fontWeight: 900, margin: 0, lineHeight: 1.2 }}>Parts Checkout</h1>
         <p style={{ ...helperTextStyle, fontSize: 16, margin: "6px 0 0" }}>
           Scan or search for a part to check it out. Low stock adds an alert without blocking the checkout.
         </p>
         <nav className="maintenance-parts-links" aria-label="Parts checkout options">
-          <a href="#parts-checkout-form">Check out a part</a>
-          <a href="#parts-return">Return a part</a>
-          <Link href="/maintenance/checkout/history">Checkout History</Link>
-          <Link href={maintenanceInventoryPath} prefetch={false}>Current Inventory</Link>
+          <a className="station-action station-primary" href="#parts-checkout-form">Check out a part <span aria-hidden="true">›</span></a>
+          <a className="station-action station-primary" href="#parts-return-form">Return a part <span aria-hidden="true">›</span></a>
+          <Link className="station-action" href={maintenanceInventoryPath} prefetch={false}>Find a part <span aria-hidden="true">›</span></Link>
         </nav>
+        <Link href="/maintenance/checkout/history" className="parts-history">Checkout History</Link>
       </header>
 
       <p style={{ ...helperTextStyle, margin: "0 0 12px", lineHeight: 1.45 }}>
@@ -670,6 +679,7 @@ export default async function MaintenanceCheckoutPage({
 
       <details id="parts-return" style={{ marginTop: 14 }}>
         <summary
+          id="parts-return-heading"
           style={{
             cursor: "pointer",
             userSelect: "none",
@@ -686,6 +696,8 @@ export default async function MaintenanceCheckoutPage({
         </summary>
 
         <form
+          id="parts-return-form"
+          aria-labelledby="parts-return-heading"
           method="post"
           action="/api/maintenance/checkout/return"
           style={{ ...sectionCardStyle, marginTop: 12 }}

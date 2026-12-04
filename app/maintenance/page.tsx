@@ -6,6 +6,7 @@ import { Permission, Role } from "@prisma/client";
 import { authOptions } from "@/app/lib/auth";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import { canViewMaintenanceInventory, maintenanceInventoryPath } from "@/app/lib/maintenance-inventory";
+import { getOfficeActions, getStoreActions } from "@/app/lib/role-workspaces";
 import {
   ADMIN_VIEW_TEMPERATURE_DASHBOARD,
   ADMIN_VIEW_PREVENTATIVE_MAINTENANCE,
@@ -87,6 +88,8 @@ export default async function MaintenanceHomePage() {
       { enabled: canTemperatureDashboard, title: "Temperature Dashboard", description: "Check equipment temperatures and alerts.", href: "/maintenance/temperature-dashboard" },
     ] },
     { title: "Office and follow-up", items: [
+      { enabled: getStoreActions(perms).length > 0, title: "Store Workspace", description: "Open your store's requests and compliance tools.", href: "/store" },
+      { enabled: getOfficeActions(perms).length > 0, title: "Office Workspace", description: "Open purchasing and receiving shortcuts.", href: "/office" },
       { enabled: canOfficeEntry, title: "Work Orders (Office Entry)", description: "Enter a work order on behalf of a technician.", href: "/maintenance/work-orders/office-entry" },
       { enabled: canReceipts, title: "Receipt Data Entry", description: "Record receipts by date, store, and amount.", href: "/maintenance/receipts" },
       { enabled: canLiveOrders, title: "Live Orders", description: "See current order activity.", href: "/employee/live-orders" },

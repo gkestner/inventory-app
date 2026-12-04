@@ -132,15 +132,6 @@ export default async function AdminNav() {
     ]);
   const canAdminInventoryAlerts = canAdminItems;
 
-  const brandHref = canAdminItems
-    ? "/admin/items"
-    : canAdminReports
-      ? "/admin/reports"
-      : canMaintenanceRequests
-        ? "/admin/maintenance-requests"
-        : "/admin";
-  const brandLabel = canAdminItems ? "Inventory Admin" : "Admin";
-
   const showAccounting = canAdminInvoices;
   const showInventory = canAdminItems || canAdminOrderHistory || canAdminInventoryAlerts || canQuickCountEditor || canScannerCount;
   const showAdmin = canAdminUsers || canAdminLocations || canAdminWorkOrderChecklists || canAdminReports;
@@ -155,8 +146,9 @@ export default async function AdminNav() {
   const showAdminTools = canAdminUsers || canAdminSuppliers;
 
   return (
-    <SiteNavigation label="Office navigation" variant="admin" brand={<Link href={brandHref} className="site-brand">{brandLabel}</Link>}>
+    <SiteNavigation label="Office navigation" variant="admin" brand={<Link href="/admin" className="site-brand">Admin Dashboard</Link>}>
       <div className="site-nav-links">
+          <Link href="/admin#all-tools" className="site-link">All Tools</Link>
           {/* Accounting */}
           {showAccounting ? (
             <details className="site-nav-group">

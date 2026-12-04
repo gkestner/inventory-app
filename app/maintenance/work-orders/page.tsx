@@ -4,6 +4,10 @@ import { getServerSession } from "next-auth";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/app/lib/prisma";
+import { canViewMaintenanceInventory, maintenanceInventoryPath } from "@/app/lib/maintenance-inventory";
+import { VIEW_MAINTENANCE_REQUESTS, ADMIN_VIEW_MAINTENANCE_REQUESTS } from "@/app/lib/permission-constants";
+import { changeTechnicianStore, technicianAssignedJobs, technicianStartingMileage, validTechnicianCarryover } from "./technician-workflow";
+import TechnicianStoreSwitch from "./TechnicianStoreSwitch";
 import { authOptions } from "@/app/lib/auth";
 import { isSchemaOrDbNotReadyError } from "@/app/lib/prisma-schema-compat";
 import { Permission, Role, WorkOrderPingEvent } from "@prisma/client";
@@ -61,7 +65,7 @@ function getCompleteWorkOrderErrorMessage(error: unknown, clearCarryover: boolea
     switch (error.message) {
       case "Missing work order id":
         return "Missing work order id.";
-      case "Ending mileage is required.":
+      case "Enter a valid ending odometer reading (whole miles).":
       case "Notes are required when Equipment Area 'Other' is selected.":
       case NOTES_CONFLICT_MESSAGE:
         return error.message;
@@ -91,7 +95,8 @@ async function runCompleteWorkOrderAction(formData: FormData, options: { clearCa
     const id = String(formData.get("id") ?? "").trim();
     if (!id) throw new Error("Missing work order id");
 
-    const endingMileage = parseRequiredInt(formData.get("endingMileage"), "Ending mileage is required.");
+    const endingMileage = technicianStartingMileage(formData.get("endingMileage"), null);
+    if (endingMileage === null) throw new Error("Enter a valid ending odometer reading (whole miles).");
     const nextWorkOrderStartingMileage = clearCarryover ? null : endingMileage;
     const notes = String(formData.get("notes") ?? "");
     const areas = parseAreas(formData);
@@ -108,8 +113,9 @@ async function runCompleteWorkOrderAction(formData: FormData, options: { clearCa
       if (wo.status !== "DRAFT" || wo.endTime !== null) throw new Error("Work order is already ended.");
 
       await saveWorkOrderFormNotes(tx, id, formData, me.id);
-      await tx.workOrder.update({
+      const completed = await tx.workOrder.update({
         where: { id },
+        select: { locationId: true },
         data: {
           endTime: new Date(),
           endingMileage,
@@ -133,7 +139,7 @@ async function runCompleteWorkOrderAction(formData: FormData, options: { clearCa
       await tx.workOrderPing.create({
         data: {
           workOrderId: id,
-          locationId: wo.locationId,
+          locationId: completed.locationId,
           actorUserId: me.id,
           event: WorkOrderPingEvent.STOPPED,
           note: clearCarryover ? "Work day ended." : "Work order stopped.",
@@ -259,12 +265,6 @@ function parseOptionalInt(v: FormDataEntryValue | null): number | null {
   const n = Number(s);
   if (!Number.isFinite(n)) return null;
   return Math.trunc(n);
-}
-
-function parseRequiredInt(v: FormDataEntryValue | null, message: string): number {
-  const n = parseOptionalInt(v);
-  if (n === null) throw new Error(message);
-  return n;
 }
 
 function parseOptionalDateTimeLocal(v: FormDataEntryValue | null): Date | null {
@@ -433,6 +433,22 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     },
   });
 
+  const canViewRequests = allowAll || hasAnyPermission(perms, [VIEW_MAINTENANCE_REQUESTS, ADMIN_VIEW_MAINTENANCE_REQUESTS]);
+  const canViewInventory = canViewMaintenanceInventory(perms);
+  const requestFields = { id: true, title: true, location: { select: { name: true } }, createdAt: true, resolvedAt: true } as const;
+  const [assignedJobs, finishedJobs] = canViewRequests
+    ? await Promise.all([
+        prisma.maintenanceRequest.findMany({
+          where: technicianAssignedJobs(me.id, "OPEN"), select: requestFields,
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 20,
+        }),
+        prisma.maintenanceRequest.findMany({
+          where: technicianAssignedJobs(me.id, "RESOLVED"), select: requestFields,
+          orderBy: [{ resolvedAt: "desc" }, { id: "desc" }], take: 5,
+        }),
+      ])
+    : [[], []];
+
   const workOrders = workOrderPage.slice(0, workOrderHistoryPageSize);
   const nextHistoryAnchor = workOrderPage.length > workOrderHistoryPageSize
     ? workOrders.at(-1)?.id
@@ -477,10 +493,10 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
   };
 
   const card: CSSProperties = {
-    border: "1px solid rgba(128,128,128,0.25)",
+    border: "1px solid var(--border)",
     borderRadius: 14,
     padding: 14,
-    background: "var(--background)",
+    background: "var(--surface)",
     color: "var(--foreground)",
   };
 
@@ -491,9 +507,9 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     boxSizing: "border-box",
     padding: "10px 12px",
     borderRadius: 12,
-    border: "1px solid rgba(128,128,128,0.25)",
-    background: "var(--background)",
-    color: "var(--foreground)",
+    border: "1px solid var(--input-border)",
+    background: "var(--input-bg)",
+    color: "var(--input-fg)",
     outline: "none",
     fontSize: CONTROL_FONT,
   };
@@ -509,7 +525,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     height: BUTTON_H,
     padding: "0 18px",
     borderRadius: 12,
-    border: "1px solid rgba(128,128,128,0.25)",
+    border: "1px solid var(--border)",
     background: "var(--background)",
     color: "var(--foreground)",
     fontSize: BUTTON_FONT,
@@ -524,37 +540,36 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
 
   const btnStartTime: CSSProperties = {
     ...btn,
-    background: "rgba(0, 180, 90, 0.22)",
-    border: "1px solid rgba(0, 180, 90, 0.55)",
-    boxShadow: "0 0 0 1px rgba(0, 180, 90, 0.18) inset",
+    background: "var(--brand)",
+    color: "var(--brand-contrast)",
+    border: "1px solid var(--brand)",
   };
 
   const btnEndTime: CSSProperties = {
     ...btn,
-    background: "rgba(220, 60, 60, 0.22)",
-    border: "1px solid rgba(220, 60, 60, 0.55)",
-    boxShadow: "0 0 0 1px rgba(220, 60, 60, 0.18) inset",
+    background: "var(--brand)",
+    color: "var(--brand-contrast)",
+    border: "1px solid var(--brand)",
   };
 
   const btnSaveEdit: CSSProperties = {
     ...btn,
     height: 46,
-    background: "rgba(80, 160, 255, 0.18)",
-    border: "1px solid rgba(80, 160, 255, 0.45)",
-    boxShadow: "0 0 0 1px rgba(80, 160, 255, 0.12) inset",
+    background: "var(--surface-2)",
+    border: "1px solid var(--brand)",
   };
 
   const btnPictures: CSSProperties = {
     ...btn,
     height: 44,
-    background: "rgba(59, 130, 246, 0.2)",
-    border: "1px solid rgba(59, 130, 246, 0.55)",
-    boxShadow: "0 0 0 1px rgba(59, 130, 246, 0.14) inset",
+    background: "var(--surface-2)",
+    border: "1px solid var(--border)",
     textDecoration: "none",
   };
 
   const photoTargetId = inProgress?.id ?? (historyAnchor ? latestOrderForPhotos?.id : workOrders[0]?.id) ?? null;
-  const suggestedStartingMileage = me.nextWorkOrderStartingMileage;
+  const suggestedStartingMileage = validTechnicianCarryover(me.nextWorkOrderStartingMileage);
+  const invalidLegacyCarryover = me.nextWorkOrderStartingMileage !== null && suggestedStartingMileage === null;
   const isFirstWorkOrderOfDay = suggestedStartingMileage === null;
 
   const gridWrap: CSSProperties = {
@@ -569,11 +584,11 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     alignItems: "center",
     gap: 10,
     padding: "10px 12px",
-    border: "1px solid rgba(128,128,128,0.25)",
+    border: "1px solid var(--border)",
     borderRadius: 12,
     fontSize: 15,
     fontWeight: 800,
-    background: "rgba(255,255,255,0.03)",
+    background: "var(--surface-2)",
   };
 
   const checkboxStyle: CSSProperties = {
@@ -588,19 +603,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     await requireWorkOrdersCreate(session);
 
     const email = (session?.user?.email ?? "").toLowerCase().trim();
-    const me = await prisma.user.findUnique({
-      where: { email },
-      select: {
-        id: true,
-        active: true,
-        locationId: true,
-        location: { select: { id: true, active: true, receiptEnabled: true } },
-        allowedLocations: {
-          select: { locationId: true, location: { select: { active: true, receiptEnabled: true } } },
-          orderBy: { sortOrder: "asc" },
-        },
-      },
-    });
+    const me = await findWorkOrdersMe(email);
     if (!me || !me.active) redirect("/login");
 
     const existing = await prisma.workOrder.findFirst({
@@ -611,17 +614,18 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     if (existing) redirect(CANONICAL_RETURN);
 
     const locationId = String(formData.get("locationId") ?? "").trim();
-    if (!locationId) throw new Error("Location is required");
+    if (!locationId) redirect(`${CANONICAL_RETURN}?err=${encodeURIComponent("Choose the destination store before starting.")}`);
 
     const allowed = new Set<string>();
     if (me.locationId && me.location?.active && me.location.receiptEnabled) allowed.add(me.locationId);
     for (const ul of me.allowedLocations) {
-      if (ul.location?.active && ul.location.receiptEnabled) allowed.add(ul.locationId);
+      if (ul.location?.active && ul.location.receiptEnabled) allowed.add(ul.location.id);
     }
     if (!allowed.has(locationId)) throw new Error("You are not allowed to create a work order for that location.");
 
     const notes = String(formData.get("notes") ?? "");
-    const startingMileage = parseOptionalInt(formData.get("startingMileage"));
+    const startingMileage = technicianStartingMileage(formData.get("startingMileage"), me.nextWorkOrderStartingMileage);
+    if (startingMileage === null) redirect(`${CANONICAL_RETURN}?err=${encodeURIComponent("Enter a valid starting odometer reading (whole miles).")}`);
     const areas = parseAreas(formData);
     const checklistItemIds = parseChecklistItemIds(formData);
 
@@ -678,6 +682,36 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     "use server";
 
     await runCompleteWorkOrderAction(formData, { clearCarryover: true });
+  }
+
+  async function changeActiveStoreAction(_previous: { message: string; error: boolean }, formData: FormData) {
+    "use server";
+
+    const session = (await getServerSession(authOptions)) as SessionShape;
+    await requireWorkOrdersUpdateOwn(session);
+    const actor = await findWorkOrdersMe((session?.user?.email ?? "").trim().toLowerCase());
+    if (!actor?.active) redirect("/login");
+    const allowed = new Set<string>();
+    if (actor.location?.active && actor.location.receiptEnabled) allowed.add(actor.location.id);
+    for (const entry of actor.allowedLocations) {
+      if (entry.location?.active && entry.location.receiptEnabled) allowed.add(entry.location.id);
+    }
+    let changed: boolean;
+    try {
+      changed = await prisma.$transaction((tx) => changeTechnicianStore(tx, {
+        id: String(formData.get("id") ?? ""), userId: actor.id,
+        from: String(formData.get("fromLocationId") ?? ""), to: String(formData.get("locationId") ?? ""),
+        allowed,
+      }));
+    } catch (error) {
+      console.error("changeActiveStoreAction failed:", error);
+      return { error: true, message: "The store change was not saved. Try again without leaving your job." };
+    }
+    if (!changed) return { error: true, message: "The store could not be changed. Choose an assigned store on your current work order and try again." };
+    revalidatePath("/work-orders");
+    revalidatePath("/maintenance/work-orders");
+    revalidatePath("/admin/work-orders");
+    return { error: false, message: "Store updated. Your work order is still active." };
   }
 
   async function updateWorkOrderFromListAction(formData: FormData) {
@@ -784,11 +818,21 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
   return (
     <main className="maintenance-work-page">
       <style>{`
+        .tech-job-nav { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+        .tech-job-nav a, .tech-store-switch > summary { min-height:46px; display:inline-flex; align-items:center; border:1px solid var(--border); background:var(--surface); color:var(--foreground); padding:8px 14px; border-radius:12px; box-sizing:border-box; font-weight:750; text-decoration:none; }
+        .tech-store-switch > summary {cursor:pointer;}
+        .tech-current-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 185px),1fr)); gap:10px; }
+        .tech-current-summary > div { padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); }
+        .tech-step-title { font-size:clamp(21px, 4vw, 27px); line-height:1.15; margin:0; font-weight:900; }
+        .tech-step-description { margin:0; line-height:1.45; color:var(--muted); }
+        .tech-job-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+        .tech-job-list > li { padding:10px 12px; border:1px solid var(--border); border-radius:10px; overflow-wrap:anywhere; }
+        .tech-primary-button { min-height:52px !important; }
         .maintenance-work-page .maintenance-work-shell { padding: clamp(10px, 2.5vw, 22px) !important; }
-        .maintenance-work-page .maintenance-work-shell > div { min-width: 0; box-sizing: border-box; }
-        .maintenance-work-page .maintenance-work-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .maintenance-work-page .maintenance-work-shell > :is(div, section) { min-width: 0; box-sizing: border-box; }
+        .maintenance-work-page :is(.maintenance-work-fields, .tech-store-fields) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .maintenance-work-page .maintenance-work-fields input,
-        .maintenance-work-page .maintenance-work-fields select,
+        .maintenance-work-page :is(.maintenance-work-fields, .tech-store-fields) select,
         .maintenance-work-page form textarea,
         .maintenance-work-page form label > select { max-width: 100%; min-width: 0; width: 100%; }
         .maintenance-work-page form button { max-width: 100%; min-height: 44px; white-space: normal !important; }
@@ -807,7 +851,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
           .maintenance-work-page .maintenance-work-history td[data-field="Actions"]::before { display: none; }
         }
         @media (max-width: 560px) {
-          .maintenance-work-page .maintenance-work-fields { grid-template-columns: minmax(0, 1fr); }
+          .maintenance-work-page :is(.maintenance-work-fields, .tech-store-fields) { grid-template-columns: minmax(0, 1fr); }
           .maintenance-work-page .maintenance-work-actions { display: grid !important; grid-template-columns: minmax(0, 1fr); width: 100%; }
           .maintenance-work-page .maintenance-work-actions button { width: 100% !important; }
         }
@@ -815,7 +859,12 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
       <div className="maintenance-work-shell" style={shell}>
         <div style={pageWidth}>
           <h1 style={{ fontSize: "clamp(24px, 4vw, 34px)", fontWeight: 900, margin: 0 }}>Work Orders</h1>
-          <p style={{ margin: "8px 0 0", lineHeight: 1.45 }}>Start or finish your current job, or <a href="#work-order-history">view your work order history</a>.</p>
+          <p style={{ margin: "8px 0 0", lineHeight: 1.45 }}>Start your day, manage the job you’re on, or see what’s next.</p>
+          <nav className="tech-job-nav" aria-label="Technician work shortcuts">
+            <a href="#current-work-order">{inProgress ? "Current Job" : isFirstWorkOrderOfDay ? "Start Day" : "Next Job"}</a>
+            <a href="#my-jobs">My Jobs</a>
+            {canViewInventory ? <a href={maintenanceInventoryPath}>Current Inventory (read only)</a> : null}
+          </nav>
           <div style={{ marginTop: 8, fontSize: 13, opacity: 0.75 }}>
             Times displayed in <b>{TZ}</b>.
           </div>
@@ -846,9 +895,10 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
         </div>
 
         {/* TOP CARD: Start OR End */}
-        <div style={{ ...card, ...pageWidth, marginTop: 14, display: "grid", gap: 12 }}>
+        <section id="current-work-order" aria-labelledby="tech-work-title" style={{ ...card, ...pageWidth, marginTop: 14, display: "grid", gap: 12 }}>
+          <h2 id="tech-work-title" className="tech-step-title">{inProgress ? "Current Job" : isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}</h2>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 13, opacity: 0.85 }}>Photos are uploaded from a specific work order detail screen.</div>
+            <p className="tech-step-description">{inProgress ? "Record your work and ending mileage before you finish." : isFirstWorkOrderOfDay ? "Choose your first store and enter the mileage on your odometer." : "Choose your next store. Starting mileage carries over from your last job."}</p>
             {photoTargetId ? (
               <a href={`/maintenance/work-orders/${photoTargetId}`} style={btnPictures}>
                 Add Pictures
@@ -862,8 +912,6 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
 
           {!inProgress ? (
             <>
-              <h2 style={{ fontSize: 18, fontWeight: 900, margin: 0 }}>{isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}</h2>
-
               {!canCreate ? (
                 <div style={{ fontSize: 14, opacity: 0.85 }}>You don’t have permission to start a work order.</div>
               ) : allowedLocations.length === 0 ? (
@@ -874,8 +922,9 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                 <form action={startWorkOrderAction} style={{ display: "grid", gap: 12 }}>
                   <div className="maintenance-work-fields">
                     <label style={label}>
-                      Location
-                      <select name="locationId" defaultValue={allowedLocations[0]?.id ?? ""} style={input} required>
+                      Destination Store (required)
+                      <select name="locationId" defaultValue="" style={input} required>
+                        <option value="" disabled>Choose a store…</option>
                         {allowedLocations.map((l) => (
                           <option key={l.id} value={l.id}>
                             {l.name}
@@ -886,10 +935,16 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                     </label>
 
                     <label style={label}>
-                      Starting Mileage {suggestedStartingMileage === null ? "(optional)" : "(editable carryover)"}
+                      Starting Mileage {isFirstWorkOrderOfDay ? "(required)" : "(from last job)"}
                       <input
                         name="startingMileage"
                         type="number"
+                        min={0}
+                        max={2147483647}
+                        step={1}
+                        inputMode="numeric"
+                        required={isFirstWorkOrderOfDay}
+                        readOnly={!isFirstWorkOrderOfDay}
                         defaultValue={suggestedStartingMileage ?? ""}
                         placeholder="e.g. 12345"
                         style={input}
@@ -899,8 +954,10 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
 
                   {suggestedStartingMileage !== null ? (
                     <div style={{ fontSize: 13, opacity: 0.82 }}>
-                      Starting mileage was carried over from your previous work order and can be changed before starting.
+                      Starting mileage comes from your last job’s ending mileage. You do not need to enter it again.
                     </div>
+                  ) : invalidLegacyCarryover ? (
+                    <p role="status">The previous mileage reading was invalid. Enter the current odometer reading to start.</p>
                   ) : null}
 
                   <label style={label}>
@@ -920,7 +977,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                     />
                   </div>
 
-                  <button type="submit" style={{ ...btnStartTime, width: 340 }}>
+                  <button className="tech-primary-button" type="submit" style={{ ...btnStartTime, width: "min(100%, 340px)" }}>
                     {isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}
                   </button>
                 </form>
@@ -928,11 +985,19 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
             </>
           ) : (
             <>
-              <h2 style={{ fontSize: 18, fontWeight: 900, margin: 0 }}>End Work Order</h2>
-
-              <div style={{ fontSize: 14, opacity: 0.9 }}>
-                <b>In progress:</b> {inProgress.location?.name ?? "—"} • Started: {fmtLocal(inProgress.startTime)}
+              <div className="tech-current-summary">
+                <div><strong>Store</strong><br />{inProgress.location?.name ?? "—"}</div>
+                <div><strong>Started</strong><br />{fmtLocal(inProgress.startTime)}</div>
+                <div><strong>Status</strong><br />In Progress</div>
               </div>
+
+              {canUpdateOwn && allowedLocations.some((l) => l.id !== inProgress.locationId) ? (
+                <TechnicianStoreSwitch action={changeActiveStoreAction} id={inProgress.id} locationId={inProgress.locationId}
+                  locations={allowedLocations.filter((l) => l.id !== inProgress.locationId)}
+                  labelStyle={label} inputStyle={input} buttonStyle={btnSaveEdit} />
+              ) : null}
+
+              <h3 className="tech-step-title" style={{ marginTop: 6 }}>Finish This Job</h3>
 
               {!canSubmitOwn ? (
                 <div style={{ fontSize: 14, opacity: 0.85 }}>You don’t have permission to end/submit your work orders.</div>
@@ -951,6 +1016,10 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                       <input
                         name="endingMileage"
                         type="number"
+                        min={0}
+                        max={2147483647}
+                        step={1}
+                        inputMode="numeric"
                         key={`${inProgress.id}:${workOrderCompletionMileage(inProgress, sp)}`}
                         defaultValue={workOrderCompletionMileage(inProgress, sp)}
                         placeholder="e.g. 12555"
@@ -986,19 +1055,19 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                   />
 
                   <div className="maintenance-work-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                    <button type="submit" style={{ ...btnEndTime, width: 340 }}>
+                    <button className="tech-primary-button" type="submit" style={{ ...btnEndTime, width: "min(100%, 340px)" }}>
                       End Work Order
                     </button>
 
                     <button
                       type="submit"
+                      className="tech-primary-button"
                       formAction={endDayAction}
                       style={{
                         ...btn,
                         width: 220,
-                        background: "rgba(245, 158, 11, 0.18)",
-                        border: "1px solid rgba(245, 158, 11, 0.5)",
-                        boxShadow: "0 0 0 1px rgba(245, 158, 11, 0.12) inset",
+                        background: "var(--warning-bg)",
+                        border: "1px solid var(--accent)",
                       }}
                     >
                       End Day
@@ -1012,7 +1081,32 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
               )}
             </>
           )}
-        </div>
+        </section>
+
+        <section id="my-jobs" aria-labelledby="tech-my-jobs-title" style={{ ...card, ...pageWidth, marginTop: 14, display: "grid", gap: 12 }}>
+          <h2 id="tech-my-jobs-title" className="tech-step-title">My Jobs</h2>
+          <p className="tech-step-description">See what’s assigned to you or find jobs you’ve already worked.</p>
+          {canViewRequests ? (
+            <div className="maintenance-work-fields">
+              <div>
+                <h3>Upcoming Assigned Requests</h3>
+                {assignedJobs.length ? <ul className="tech-job-list">{assignedJobs.map((request) => (
+                  <li key={request.id}><strong>{request.title}</strong><br />{request.location.name}<br />Assigned request opened {fmtLocal(request.createdAt)}</li>
+                ))}</ul> : <p>No open requests assigned to you.</p>}
+              </div>
+              <div>
+                <h3>Recently Completed Requests</h3>
+                {finishedJobs.length ? <ul className="tech-job-list">{finishedJobs.map((request) => (
+                  <li key={request.id}><strong>{request.title}</strong><br />{request.location.name}<br />Completed {fmtLocal(request.resolvedAt)}</li>
+                ))}</ul> : <p>No completed requests assigned to you yet.</p>}
+              </div>
+            </div>
+          ) : null}
+          <div className="tech-job-nav">
+            <a href="#work-order-history">My Work Order History</a>
+            {canViewRequests ? <a href="/maintenance-requests">Open Maintenance Requests</a> : null}
+          </div>
+        </section>
 
         {/* LIST */}
         <div id="work-order-history" className="maintenance-work-history" style={{ ...card, ...pageWidth, marginTop: 14 }}>

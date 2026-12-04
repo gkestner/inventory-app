@@ -1433,6 +1433,7 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
 
           {lastGeneratedInvoices.length > 0 ? (
             <div
+              id="invoice-last-batch"
               style={{
                 marginTop: 10,
                 padding: 12,
@@ -1481,9 +1482,9 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
                 </form>
               </div>
             </div>
-          ) : null}
+          ) : <div id="invoice-last-batch" />}
 
-          <div style={{ marginTop: 10, border, borderRadius: 14, padding: 12, background: surface }}>
+          <div id="invoice-pending" style={{ marginTop: 10, border, borderRadius: 14, padding: 12, background: surface }}>
             <div style={{ fontWeight: 900, marginBottom: 6 }}>Pending invoice generation (by store)</div>
             <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 8 }}>
               {hasDateFilter
@@ -1597,7 +1598,7 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
           </div>
 
           <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
-            <form action={generateInvoicesAction} style={{ display: "grid", gap: 10 }}>
+            <form id="invoice-generation" action={generateInvoicesAction} style={{ display: "grid", gap: 10 }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end", width: "100%", minWidth: 0 }}>
                 <label style={{ ...controlLabel, flex: "0 1 220px", minWidth: 0 }}>
                   Vendor
@@ -1661,7 +1662,7 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
         </div>
 
         {/* Recent invoices */}
-        <div style={{ marginTop: 12, border, borderRadius: 14, background: surface, padding: 12 }}>
+        <div id="invoice-history" style={{ marginTop: 12, border, borderRadius: 14, background: surface, padding: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
             <div style={{ fontWeight: 900 }}>Recent invoices</div>
             <div style={{ fontSize: 12, opacity: 0.8 }}>

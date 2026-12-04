@@ -1,189 +1,117 @@
-// app/admin/page.tsx
-import type { CSSProperties } from "react";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { Role, Permission } from "@prisma/client";
-
+import { Role } from "@prisma/client";
 import { authOptions } from "@/app/lib/auth";
+import { ADMIN_ENTRY_PERMISSIONS } from "@/app/lib/admin-access";
 import { loadUserPermissions } from "@/app/lib/permissions";
-import {
-  ADMIN_VIEW_COMPANY_VEHICLES,
-  ADMIN_VIEW_EQUIPMENT_TRACKING,
-  ADMIN_VIEW_MAINTENANCE_REQUESTS,
-  ADMIN_VIEW_PREVENTATIVE_MAINTENANCE,
-  ADMIN_VIEW_TEMPERATURE_DASHBOARD,
-  CREATE_COMPANY_VEHICLE_INFO,
-  EDIT_COMPANY_VEHICLE_INFO,
-} from "@/app/lib/permission-constants";
+import { prisma } from "@/app/lib/prisma";
+import AdminToolDirectory from "./components/AdminToolDirectory";
+import { attentionPermissions, getAdminTools, permitsTool } from "./components/admin-tool-catalog";
+import styles from "./components/admin-home.module.css";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-type AdminSession = {
-  user?: {
-    id?: string | null;
-    email?: string | null;
-    role?: Role | null;
-  } | null;
-} | null;
-
-type PermissionsResult = {
-  allowAll: boolean;
-  permissions: Set<Permission>;
-};
-
-async function requireAdmin() {
-  const session = (await getServerSession(authOptions)) as AdminSession;
+export default async function AdminHomePage({
+  searchParams,
+}: { searchParams?: Promise<{ tool?: string | string[] }> }) {
+  const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
 
-  const role = (session.user as unknown as { role?: Role | null } | null)?.role ?? null;
-  if (role === Role.ADMIN) return session;
+  const perms = await loadUserPermissions(session);
+  if (session.user?.role !== Role.ADMIN && !permitsTool(perms, ADMIN_ENTRY_PERMISSIONS)) redirect("/");
 
-  const perms = await loadUserPermissions(session as unknown as Parameters<typeof loadUserPermissions>[0]);
-  const hasAdminAccess =
-    perms.allowAll ||
-    hasAnyPermissionLocal(perms as unknown as PermissionsResult, [
-      Permission.ADMIN_VIEW_ITEMS,
-      Permission.ADMIN_VIEW_USERS,
-      Permission.ADMIN_VIEW_LOCATIONS,
-      Permission.ADMIN_VIEW_WORK_ORDERS,
-      Permission.ADMIN_VIEW_MAINTENANCE_TICKETS,
-      ADMIN_VIEW_PREVENTATIVE_MAINTENANCE,
-      ADMIN_VIEW_EQUIPMENT_TRACKING,
-      ADMIN_VIEW_COMPANY_VEHICLES,
-      CREATE_COMPANY_VEHICLE_INFO,
-      EDIT_COMPANY_VEHICLE_INFO,
-      ADMIN_VIEW_MAINTENANCE_REQUESTS,
-      ADMIN_VIEW_TEMPERATURE_DASHBOARD,
-    ]);
-
-  if (!hasAdminAccess) redirect("/");
-
-  return session;
-}
-
-function hasAnyPermissionLocal(perms: PermissionsResult, required: Permission[]) {
-  if (perms.allowAll) return true;
-  for (const p of required) {
-    if (perms.permissions.has(p)) return true;
-  }
-  return false;
-}
-
-export default async function AdminHomePage() {
-  const session = await requireAdmin();
-
-  // loadUserPermissions returns a value that we treat as PermissionsResult here,
-  // matching your actual usage across the app.
-  const sessionArg = session as unknown as Parameters<typeof loadUserPermissions>[0];
-  const perms = (await loadUserPermissions(sessionArg)) as unknown as PermissionsResult;
-
-  const canItems =
-    perms.allowAll ||
-    hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS, Permission.ADMIN_IMPORT_EXPORT_ITEMS]);
-
-  const canOrders =
-    perms.allowAll ||
-    hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_WORK_ORDERS, Permission.ADMIN_EDIT_WORK_ORDERS, Permission.ADMIN_DELETE_WORK_ORDERS]) ||
-    // inventory orders often align with items permissions
-    hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
-
-  const canUsers = perms.allowAll || hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_USERS, Permission.ADMIN_EDIT_USERS]);
-
-  const canLocations = perms.allowAll || hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_LOCATIONS, Permission.ADMIN_EDIT_LOCATIONS]);
-
-  const canWorkOrders =
-    perms.allowAll ||
-    hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_WORK_ORDERS, Permission.ADMIN_EDIT_WORK_ORDERS, Permission.ADMIN_DELETE_WORK_ORDERS]);
-
-  const canLiveOrders =
-    perms.allowAll ||
-    hasAnyPermissionLocal(perms, [Permission.VIEW_LIVE_ORDERS, Permission.ADMIN_VIEW_WORK_ORDERS, Permission.ADMIN_EDIT_WORK_ORDERS]);
-
-  const canTickets =
-    perms.allowAll ||
-    hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_MAINTENANCE_TICKETS, Permission.ADMIN_EXPORT_MAINTENANCE_TICKETS]);
-
-  const canPreventativeMaintenance = perms.allowAll || hasAnyPermissionLocal(perms, [ADMIN_VIEW_PREVENTATIVE_MAINTENANCE]);
-  const canEquipmentTracking = perms.allowAll || hasAnyPermissionLocal(perms, [ADMIN_VIEW_EQUIPMENT_TRACKING]);
-  const canCompanyVehicles =
-    perms.allowAll || hasAnyPermissionLocal(perms, [ADMIN_VIEW_COMPANY_VEHICLES, CREATE_COMPANY_VEHICLE_INFO, EDIT_COMPANY_VEHICLE_INFO]);
-  const canMaintenanceRequests = perms.allowAll || hasAnyPermissionLocal(perms, [ADMIN_VIEW_MAINTENANCE_REQUESTS]);
-  const canTemperatureDashboard = perms.allowAll || hasAnyPermissionLocal(perms, [ADMIN_VIEW_TEMPERATURE_DASHBOARD]);
-
-  type WorkspaceTile = { visible: boolean; title: string; description: string; href: string };
-  const canReceiving = hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
-  const groups: { key: string; title: string; description: string; tiles: WorkspaceTile[] }[] = [
+  const params = (await searchParams) ?? {};
+  const initialQuery = String(Array.isArray(params.tool) ? params.tool[0] ?? "" : params.tool ?? "").slice(0, 100);
+  const tools = getAdminTools(perms);
+  const attention = [
     {
-      key: "stock", title: "Inventory and ordering", description: "Find parts, track orders, and put received items into stock.",
-      tiles: [
-        { visible: canOrders, title: "Inventory Orders", description: "Create an order or find an earlier one.", href: "/admin/inventory-orders" },
-        { visible: canOrders && !canReceiving, title: "Order Arrivals", description: "Open the arrivals section of order history.", href: "/admin/inventory-orders?tab=arrived" },
-        { visible: canReceiving, title: "Receiving Queue", description: "Find delivered parts that still need to be added to inventory. For partial receipts, open the order in Inventory Orders.", href: "/admin/inventory-receiving" },
-        { visible: canItems, title: "Items", description: "Find a part and review item details, suppliers or counts.", href: "/admin/items" },
-        { visible: canLiveOrders, title: "Live Orders", description: "See what is ordered, what has arrived, and what is complete.", href: "/admin/live-orders" },
-      ],
+      title: "Arrived parts to receive",
+      detail: "Delivered orders still waiting to be added to stock.",
+      href: "/admin/inventory-receiving",
+      allowed: permitsTool(perms, attentionPermissions.inventory),
+      count: () => prisma.inventoryOrder.count({ where: { status: "ARRIVED" } }),
     },
     {
-      key: "maintenance", title: "Maintenance and work orders", description: "Find work, check service history, and manage store equipment.",
-      tiles: [
-        { visible: canWorkOrders, title: "Work Orders", description: "Review and manage technician work orders.", href: "/admin/work-orders" },
-        { visible: canMaintenanceRequests, title: "Maintenance Requests", description: "Review store issues and route them to the right technician.", href: "/admin/maintenance-requests" },
-        { visible: canTickets, title: "Parts Checkout Tickets", description: "Review parts tickets, prepare invoices, or export history.", href: "/admin/maintenance-tickets" },
-        { visible: canPreventativeMaintenance, title: "Preventive Maintenance", description: "Review scheduled service and completion by store.", href: "/admin/preventative-maintenance" },
-        { visible: canEquipmentTracking, title: "Equipment Tracking", description: "Find installed equipment and its store history.", href: "/admin/equipment-tracking" },
-        { visible: canTemperatureDashboard, title: "Temperature Dashboard", description: "Review sensor readings and temperature alerts.", href: "/maintenance/temperature-dashboard" },
-        { visible: canCompanyVehicles, title: "Company Vehicles", description: "Find service records and mileage or date reminders.", href: "/admin/company-vehicles" },
-      ],
+      title: "Open inventory alerts",
+      detail: "Unresolved stock alerts and requests to order more.",
+      href: "/admin/inventory-alerts?status=open",
+      allowed: permitsTool(perms, attentionPermissions.inventory),
+      count: () => prisma.inventoryAlert.count({ where: { resolvedAt: null } }),
     },
     {
-      key: "setup", title: "People and stores", description: "Manage the users and locations available to the app.",
-      tiles: [
-        { visible: canUsers, title: "Users", description: "Manage employee accounts and assignments.", href: "/admin/users" },
-        { visible: canLocations, title: "Locations", description: "Manage the store list used throughout the app.", href: "/admin/locations" },
-      ],
+      title: "Submitted work orders",
+      detail: "Work orders that have been submitted but not finalized.",
+      href: "/admin/work-orders?status=SUBMITTED",
+      allowed: permitsTool(perms, attentionPermissions.workOrders),
+      count: () => prisma.workOrder.count({ where: { status: "SUBMITTED" } }),
     },
-  ].map((group) => ({ ...group, tiles: group.tiles.filter((tile) => tile.visible) })).filter((group) => group.tiles.length > 0);
+    {
+      title: "Open maintenance requests",
+      detail: "Store requests still open in the maintenance queue.",
+      href: "/admin/maintenance-requests",
+      allowed: permitsTool(perms, attentionPermissions.requests),
+      count: () => prisma.maintenanceRequest.count({ where: { status: "OPEN" } }),
+    },
+    {
+      title: "Open parts tickets",
+      detail: "Checkout tickets that have not been invoiced or voided.",
+      href: "/admin/maintenance-tickets?status=OPEN",
+      allowed: permitsTool(perms, attentionPermissions.tickets),
+      count: () => prisma.partsCheckoutTicket.count({ where: { status: "OPEN" } }),
+    },
+  ].filter(({ allowed }) => allowed);
 
-  const tileGrid: CSSProperties = {
-    display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-  };
-  const border = "1px solid var(--border)";
+  const tallies = await Promise.allSettled(attention.map(({ count }) => Promise.resolve().then(count)));
+  const workspaces = tools.filter(({ group }) => group === "Workspaces");
 
   return (
-    <main className="office-home" style={{ display: "grid", gap: 20, maxWidth: 1250, margin: "0 auto", padding: "clamp(10px, 2.5vw, 24px)" }}>
-      <style>{`
-        .office-home .office-tile:hover { border-color: var(--brand); background: var(--surface-2); }
-        .office-home .office-tile:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
-      `}</style>
-      <header style={{ border, borderRadius: 16, background: "var(--surface)", padding: "clamp(16px, 3vw, 24px)" }}>
-        <h1 style={{ margin: 0, fontSize: "clamp(26px, 3.5vw, 36px)", lineHeight: 1.15 }}>Office Dashboard</h1>
-        <p style={{ margin: "8px 0 0", color: "var(--muted)", fontSize: 16 }}>
-          Start with inventory or work orders, or manage your people and stores.
-        </p>
+    <main className={styles.home}>
+      <header className={styles.hero}>
+        <div>
+          <p className={styles.eyebrow}>SUCCESS PLUS · OFFICE</p>
+          <h1>Admin Dashboard</h1>
+          <p>See what needs attention, then open the right tool to take care of it.</p>
+        </div>
+        <Link href="#all-tools" className={styles.primary} prefetch={false}>Browse All Tools</Link>
       </header>
-      {groups.map((group) => (
-        <section key={group.key} aria-labelledby={"office-" + group.key} style={{ display: "grid", gap: 10 }}>
-          <div>
-            <h2 id={"office-" + group.key} style={{ margin: 0, fontSize: 21 }}>{group.title}</h2>
-            <p style={{ margin: "3px 0 0", color: "var(--muted)", fontSize: 15 }}>{group.description}</p>
-          </div>
-          <div style={tileGrid}>
-            {group.tiles.map((tile) => (
-              <Link key={tile.href} href={tile.href} prefetch={false} className="office-tile" style={{
-                display: "grid", gap: 7, alignContent: "start", minHeight: 92, minWidth: 0,
-                border, borderRadius: 12, background: "var(--surface)", padding: "14px 16px",
-                textDecoration: "none", color: "var(--foreground)", overflowWrap: "anywhere",
-              }}>
-                <span style={{ fontWeight: 900, fontSize: 17 }}>{tile.title}</span>
-                <span style={{ color: "var(--muted)", fontSize: 15, lineHeight: 1.4 }}>{tile.description}</span>
-              </Link>
-            ))}
-          </div>
+
+      <section className={styles.attention} aria-labelledby="admin-attention-title">
+        <div className={styles.sectionHeading}>
+          <h2 id="admin-attention-title">Needs Attention</h2>
+          <p>Current queues you have permission to review.</p>
+        </div>
+        {attention.length ? (
+          <ul className={styles.attentionList}>
+            {attention.map(({ title, detail, href }, index) => {
+              const tally = tallies[index];
+              const count = tally.status === "fulfilled" ? tally.value : null;
+              return (
+                <li key={href}>
+                  <Link href={href} className={styles.attentionLink} prefetch={false}>
+                    <span className={styles.attentionCopy}><strong>{title}</strong><span>{detail}</span></span>
+                    <span className={styles.attentionCount} data-state={count === null ? "unknown" : count ? "open" : "clear"} aria-label={count === null ? "Count unavailable" : `${count} waiting`}>
+                      {count === null ? "Unavailable" : count.toLocaleString("en-US")}
+                    </span>
+                    <span className={styles.attentionArrow} aria-hidden="true">›</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className={styles.empty}>No attention queues are assigned to your account. Your tools are listed below.</p>}
+      </section>
+
+      {!!workspaces.length && (
+        <section aria-label="Workspaces" className={styles.workspaceRow}>
+          {workspaces.map(({ title, href, description }) => (
+            <Link key={href} href={href} className={styles.workspaceLink} prefetch={false} title={description}>{title} <span aria-hidden="true">›</span></Link>
+          ))}
         </section>
-      ))}
-      {!groups.length ? <p>No office tools are assigned to this account.</p> : null}
+      )}
+
+      <AdminToolDirectory key={initialQuery} tools={tools} initialQuery={initialQuery} />
     </main>
   );
 }

@@ -15,6 +15,7 @@ let edit = true;
 let permReads = 0;
 let currentPath = "";
 const fixtures = {
+  inventoryAlert: { async count() { return 0; } },
   item: { async findMany() { return [{ id: "item-1", sku: "GSK-721", name: "Oven gasket", partNumber: "G-721", active: true, createdAt: now, updatedAt: now, onHandQty: 3, orderedQty: 1, usedQty: 0, minQty: 1, vendor: "SUCCESS_PLUS" }]; } },
   location: { async findMany() { return [{ id: "store-1", name: "Fixture Store" }]; } },
   user: {
@@ -40,6 +41,8 @@ const getPerms = () => {
 function load() {
   const original = Module._load;
   const mock = {
+    "./admin-home.module.css": {},
+    "./components/admin-home.module.css": {},
     "next/navigation": { useRouter: () => ({ replace() {} }), redirect: (href) => { throw Error("Unexpected redirect: " + href); } },
     "next-auth": { getServerSession: async () => ({ user: { email: "office@example.test" } }) },
     "next/link": ({ href, children, className, style }) => el("a", { href, className, style }, children),
@@ -114,9 +117,9 @@ async function main() {
         };
         await page.goto("https://success-plus.test/admin");
         await noPageOverflow();
-        await page.getByRole("heading", { name: "Office Dashboard" }).waitFor();
-        assert.equal(await page.getByRole("link", { name: /^Users / }).count(), 0, "no unauthorized admin card");
-        await page.getByRole("link", { name: /^Receiving Queue / }).click();
+        await page.getByRole("heading", { name: "Admin Dashboard" }).waitFor();
+        assert.equal(await page.locator('#all-tools a[href="/admin/users"]').count(), 0, "no unauthorized admin card");
+        await page.locator('#all-tools a[href="/admin/inventory-receiving"]').click();
         await noPageOverflow();
         await page.getByText(/Oven gasket/, { exact: false }).last().waitFor();
         assert.equal(await page.getByRole("button", { name: "Add to Inventory" }).count(), 1);

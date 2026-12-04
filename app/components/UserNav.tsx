@@ -1,5 +1,6 @@
 // app/components/UserNav.tsx
 import Link from "next/link";
+import PartsStationNavLink from "@/app/components/PartsStationNavLink";
 import SiteNavigation from "@/app/components/SiteNavigation";
 import { getServerSession } from "next-auth";
 
@@ -99,11 +100,7 @@ export default async function UserNav() {
             </Link>
           ) : null}
 
-          {canCheckout ? (
-            <Link href="/maintenance/checkout" className="site-link">
-              Checkout
-            </Link>
-          ) : null}
+          {canCheckout ? <PartsStationNavLink /> : null}
 
           {canInventory ? (
             <Link href={maintenanceInventoryPath} prefetch={false} className="site-link">
