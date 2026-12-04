@@ -3,28 +3,19 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { Permission, Prisma } from "@prisma/client";
 
 import { authOptions } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
-import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
-import { parseItemLabelNumberSearchTerm } from "@/app/lib/item-label-number";
+import { loadUserPermissions } from "@/app/lib/permissions";
+import { canOpenOfficeInventory, canViewMaintenanceInventory, maintenanceInventoryHref } from "@/app/lib/maintenance-inventory";
+import { buildInventorySearchWhere, inventoryParam, inventoryCommentRedirect } from "@/app/lib/inventory-search";
 import { getInventoryDemandRecommendations } from "@/app/lib/inventory-demand";
-import { VIEW_INVENTORY } from "@/app/lib/permission-constants";
 import { isSchemaOrDbNotReadyError } from "@/app/lib/prisma-schema-compat";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-type SearchParams = {
-  page?: string;
-  perPage?: string;
-  q?: string;
-  active?: string;
-  sort?: string;
-  dir?: string;
-  recommendation?: string;
-};
+type SearchParams = Record<string, string | string[] | undefined>;
 
 type InventorySession = {
   user?: {
@@ -121,59 +112,6 @@ function parseRecommendationFilter(v: string | undefined): RecommendationFilter 
   }
 }
 
-function normalizeQuery(q: string): string {
-  return (q ?? "")
-    .normalize("NFKC")
-    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2212]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function tokenize(q: string): string[] {
-  const s = normalizeQuery(q);
-  if (!s) return [];
-  return s.split(/[ \-]+/g).map((x) => x.trim()).filter((x) => x.length >= 2);
-}
-
-function variants(token: string): string[] {
-  const cleaned = token.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
-  const out = new Set<string>();
-  if (cleaned) out.add(cleaned);
-  if (cleaned.endsWith("s") && cleaned.length > 3) out.add(cleaned.slice(0, -1));
-  else if (cleaned.length > 2) out.add(`${cleaned}s`);
-  return Array.from(out);
-}
-
-function buildWhere(qRaw: string, active: boolean | null): Prisma.ItemWhereInput {
-  const tokens = tokenize(qRaw);
-  const clauses: Prisma.ItemWhereInput[] = [];
-
-  if (active !== null) clauses.push({ active });
-  if (tokens.length === 0) return clauses.length ? { AND: clauses } : {};
-
-  const tokenClauses: Prisma.ItemWhereInput[] = tokens.map((tok) => {
-    const vs = variants(tok);
-    const labelNumber = parseItemLabelNumberSearchTerm(tok);
-
-    const ors: Prisma.ItemWhereInput[] = vs.flatMap((v) => [
-      { id: { contains: v, mode: "insensitive" } },
-      { sku: { contains: v, mode: "insensitive" } },
-      { partNumber: { contains: v, mode: "insensitive" } },
-      { name: { contains: v, mode: "insensitive" } },
-      { category: { contains: v, mode: "insensitive" } },
-      { description: { contains: v, mode: "insensitive" } },
-      { manufacturer: { contains: v, mode: "insensitive" } },
-      { orderFrom: { contains: v, mode: "insensitive" } },
-      { webUrl: { contains: v, mode: "insensitive" } },
-    ]);
-
-    if (labelNumber !== null) ors.push({ labelNumber });
-    return { OR: ors };
-  });
-
-  return { AND: [...clauses, ...tokenClauses] };
-}
-
 function compareValues(left: string | number | boolean | Date | null, right: string | number | boolean | Date | null): number {
   if (left === right) return 0;
   if (left === null) return 1;
@@ -194,16 +132,14 @@ function buildHref(values: Record<string, string | undefined>) {
   return qs ? `/inventory?${qs}` : "/inventory";
 }
 
-async function requireInventoryView(): Promise<InventorySession> {
+async function requireOfficeInventory(searchQuery = ""): Promise<InventorySession> {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
 
   const perms = await loadUserPermissions(session);
-  const canView =
-    perms.allowAll ||
-    hasAnyPermission(perms, [VIEW_INVENTORY, Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS, Permission.ADMIN_IMPORT_EXPORT_ITEMS]);
-
-  if (!canView) redirect("/");
+  if (!canOpenOfficeInventory(perms)) {
+    redirect(canViewMaintenanceInventory(perms) ? maintenanceInventoryHref(searchQuery) : "/");
+  }
 
   return session as InventorySession;
 }
@@ -223,15 +159,17 @@ async function listInventoryComments(itemIds: string[], userId: string): Promise
 }
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const session = await requireInventoryView();
+  const values = (await searchParams) ?? {};
+  const session = await requireOfficeInventory((inventoryParam(values.q) ?? "").trim().slice(0, 120));
   const email = String(session?.user?.email ?? "").trim().toLowerCase();
   const me = email
     ? await prisma.user.findUnique({ where: { email }, select: { id: true, active: true } })
     : null;
   if (!me || !me.active) redirect("/login");
 
-  const sp = (await searchParams) ?? {};
-  const qRaw = (sp.q ?? "").trim();
+  const sp = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, inventoryParam(value)]));
+  const qRaw = (sp.q ?? "").trim().slice(0, 120);
+  const commentStatus = sp.commentStatus;
   const activeFilter = parseActiveFilter(sp.active);
   const sort = parseSortKey(sp.sort);
   const dir = parseSortDir(sp.dir);
@@ -240,7 +178,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const perPage = Math.min(200, toInt(sp.perPage, 25));
 
   const allItems = await prisma.item.findMany({
-    where: buildWhere(qRaw, activeFilter),
+    where: buildInventorySearchWhere(qRaw, activeFilter),
     select: {
       id: true,
       sku: true,
@@ -258,10 +196,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     },
   });
 
-  const recommendations = await getInventoryDemandRecommendations({
+  const recommendations = allItems.length ? await getInventoryDemandRecommendations({
     itemIds: allItems.map((item) => item.id),
     includeInactive: true,
-  });
+  }) : [];
   const forecastLabel = recommendations[0]?.forecastLabel ?? "3 months";
   const recommendationMap = new Map(recommendations.map((entry) => [entry.itemId, entry]));
 
@@ -350,7 +288,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   async function saveItemCommentAction(formData: FormData) {
     "use server";
 
-    const session = await requireInventoryView();
+    const session = await requireOfficeInventory();
     const email = String(session?.user?.email ?? "").trim().toLowerCase();
     const me = email
       ? await prisma.user.findUnique({ where: { email }, select: { id: true, active: true } })
@@ -359,9 +297,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
     const itemId = String(formData.get("itemId") ?? "").trim();
     const comment = String(formData.get("comment") ?? "").trim();
-    const returnTo = String(formData.get("returnTo") ?? "/inventory").trim() || "/inventory";
+    const returnTo = formData.get("returnTo");
 
-    if (!itemId) redirect(returnTo);
+    if (!itemId) redirect(inventoryCommentRedirect(returnTo, "not-saved"));
 
     try {
       if (!comment) {
@@ -375,10 +313,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       }
     } catch (error) {
       if (!isSchemaOrDbNotReadyError(error)) throw error;
+      redirect(inventoryCommentRedirect(returnTo, "not-saved"));
     }
 
     revalidatePath("/inventory");
-    redirect(returnTo);
+    redirect(inventoryCommentRedirect(returnTo, comment ? "saved" : "cleared"));
   }
 
   const [statusRows, commentRows] = await Promise.all([
@@ -405,6 +344,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   }
 
   const commentMap = new Map(commentRows.map((row) => [row.itemId, row]));
+  const advancedActive = activeFilter !== null || sort !== "updatedAt" || dir !== "desc" || recommendationFilter !== "all" || perPage !== 25;
   const currentHref = buildHref({
     q: qRaw || undefined,
     active: activeFilter === null ? undefined : String(activeFilter),
@@ -419,32 +359,33 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const surface = "var(--background)";
   const fg = "var(--foreground)";
   const card: CSSProperties = { border, borderRadius: 12, padding: 12, background: surface, color: fg };
-  const label: CSSProperties = { display: "grid", gap: 6, minWidth: 0, fontSize: 12, fontWeight: 800, opacity: 0.95 };
-  const field: CSSProperties = { width: "100%", minWidth: 0, boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border, background: surface, color: fg, outline: "none" };
-  const btn: CSSProperties = { padding: "10px 14px", borderRadius: 10, border, background: surface, color: fg, fontWeight: 900, textDecoration: "none", whiteSpace: "nowrap" };
-  const smallBtn: CSSProperties = { ...btn, padding: "8px 10px", fontSize: 12 };
+  const label: CSSProperties = { display: "grid", gap: 6, minWidth: 0, fontSize: 16, fontWeight: 800 };
+  const field: CSSProperties = { width: "100%", minWidth: 0, boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border, background: surface, color: fg, minHeight: 48, fontSize: 16 };
+  const btn: CSSProperties = { minHeight: 48, fontSize: 16, boxSizing: "border-box", padding: "10px 14px", borderRadius: 10, border, background: surface, color: fg, fontWeight: 900, textDecoration: "none", whiteSpace: "nowrap" };
+  const smallBtn: CSSProperties = { ...btn, padding: "8px 12px" };
   const tabletCard: CSSProperties = { border, borderRadius: 14, padding: 14, background: surface, color: fg, display: "grid", gap: 12 };
   const tabletMetricGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10 };
   const tabletMetricCard: CSSProperties = { border, borderRadius: 12, padding: "10px 12px", background: "rgba(255,255,255,0.03)", display: "grid", gap: 4 };
   const tabletMetaGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 };
   const tabletMetaCard: CSSProperties = { border, borderRadius: 12, padding: "10px 12px", background: "rgba(255,255,255,0.03)", display: "grid", gap: 4 };
 
-  function renderCommentForm(itemId: string, comment: InventoryCommentRow | undefined, compact = false) {
+  function renderCommentForm(itemId: string, itemName: string, comment: InventoryCommentRow | undefined, compact = false) {
     return (
       <form action={saveItemCommentAction} style={{ display: "grid", gap: 8 }}>
         <input type="hidden" name="itemId" value={itemId} />
         <input type="hidden" name="returnTo" value={currentHref} />
         <textarea
           name="comment"
+          aria-label={"My note for " + itemName}
           defaultValue={comment?.comment ?? ""}
-          placeholder="Need More, Named Wrong, or other note..."
+          placeholder="Type a note about this item"
           style={{ ...field, minHeight: compact ? 92 : 72, resize: "vertical" }}
         />
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ fontSize: 11, opacity: 0.72 }}>
             {comment ? `Updated ${comment.updatedAt.toLocaleString()}` : "Saved per item for your account"}
           </div>
-          <button type="submit" style={smallBtn}>Save Comment</button>
+          <button type="submit" style={smallBtn}>Save my note</button>
         </div>
       </form>
     );
@@ -468,20 +409,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           flex-wrap: wrap;
         }
 
-        .inventory-filter-form {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 12px;
-          align-items: end;
-        }
-
-        .inventory-filter-actions {
-          display: flex;
-          gap: 10px;
-          align-items: end;
-          margin-left: auto;
-        }
-
+        .inventory-search-row, .inventory-advanced-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: end; }
+        .inventory-search-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+        .inventory-primary { background: #075766 !important; color: #fff !important; border-color: #075766 !important; }
+        .inventory-page :is(input, select, textarea, button, a, summary):focus-visible { outline: 3px solid var(--foreground); outline-offset: 3px; }
+        .inventory-page summary { min-height: 48px; padding-block: 12px; box-sizing: border-box; cursor: pointer; font-size: 16px; font-weight: 800; }
+        .inventory-card-list article { overflow-wrap: anywhere; }
         .inventory-table-view {
           display: block;
         }
@@ -497,28 +430,6 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         }
 
         @media (max-width: 1100px) {
-          .inventory-filter-form {
-            display: grid !important;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            align-items: end !important;
-          }
-
-          .inventory-search-label {
-            grid-column: 1 / -1;
-          }
-
-          .inventory-filter-actions {
-            grid-column: 1 / -1;
-            margin-left: 0 !important;
-            display: grid !important;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-
-          .inventory-filter-actions > * {
-            width: 100%;
-            justify-content: center;
-          }
-
           .inventory-table-view {
             display: none;
           }
@@ -542,14 +453,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         }
 
         @media (max-width: 760px) {
-          .inventory-filter-form {
-            grid-template-columns: minmax(0, 1fr);
-          }
-
-          .inventory-filter-actions {
-            grid-template-columns: minmax(0, 1fr);
-          }
-
+          .inventory-search-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+          .inventory-search-row > label { grid-column: 1 / -1; }
           .inventory-header-home {
             width: 100%;
             margin-left: 0 !important;
@@ -568,20 +473,32 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
       <div className="inventory-shell">
         <div className="inventory-header">
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Inventory</h1>
-          <div style={{ fontSize: 13, opacity: 0.78 }}>Search inventory, see stock and order status, and leave item comments.</div>
+          <h1 style={{ margin: 0, fontSize: 30, fontWeight: 900 }}>Inventory</h1>
+          <p style={{ margin: 0, fontSize: 16 }}>Find a part and see how many are in stock.</p>
           <div className="inventory-header-home" style={{ marginLeft: "auto" }}>
             <Link href="/" style={{ ...btn, display: "inline-flex", alignItems: "center" }}>Home</Link>
           </div>
         </div>
 
-        <form method="GET" className="inventory-filter-form" style={{ ...card, display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end" }}>
-          <label className="inventory-search-label" style={{ ...label, flex: "2 1 280px" }}>
-            Search
-            <input name="q" defaultValue={qRaw} placeholder="Search SKU, part #, name, category, manufacturer..." style={field} />
-          </label>
+        {commentStatus === "saved" || commentStatus === "cleared" || commentStatus === "not-saved" ? (
+          <p role={commentStatus === "not-saved" ? "alert" : "status"} style={card}>
+            {commentStatus === "not-saved" ? "Your note was not saved. Please try again or contact the office." : commentStatus === "cleared" ? "Your note was cleared." : "Your note was saved."}
+          </p>
+        ) : null}
+        <form method="GET" role="search" aria-label="Find inventory parts" style={{ ...card, display: "grid", gap: 8 }}>
+          <div className="inventory-search-row">
+            <label style={label}>
+              Part name, part number, or SKU
+              <input type="search" name="q" defaultValue={qRaw} maxLength={120} placeholder="Example: Chopper Block or 379007" style={field} />
+            </label>
+            <button type="submit" className="inventory-primary" style={btn}>Find parts</button>
+            <Link href="/inventory" style={{ ...btn, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>Clear</Link>
+          </div>
+          <details open={advancedActive}>
+            <summary>More filters {advancedActive ? "(in use)" : ""}</summary>
+            <div className="inventory-advanced-fields">
           <label style={label}>
-            Active
+            Item status
             <select name="active" defaultValue={activeFilter === null ? "all" : String(activeFilter)} style={field}>
               <option value="all">All</option>
               <option value="true">Active</option>
@@ -603,10 +520,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             </select>
           </label>
           <label style={label}>
-            Dir
+            Sort direction
             <select name="dir" defaultValue={dir} style={field}>
-              <option value="desc">Desc</option>
-              <option value="asc">Asc</option>
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
             </select>
           </label>
           <label style={label}>
@@ -619,7 +536,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             </select>
           </label>
           <label style={label}>
-            Per Page
+            Results per page
             <select name="perPage" defaultValue={String(perPage)} style={field}>
               <option value="10">10</option>
               <option value="25">25</option>
@@ -628,14 +545,13 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
               <option value="200">200</option>
             </select>
           </label>
-          <div className="inventory-filter-actions" style={{ display: "flex", gap: 10, alignItems: "end", marginLeft: "auto" }}>
-            <button type="submit" style={btn}>Apply Filters</button>
-            <Link href="/inventory" style={{ ...btn, display: "inline-flex", alignItems: "center" }}>Reset</Link>
-          </div>
+            </div>
+            <button type="submit" style={{ ...btn, marginTop: 12 }}>Apply filters</button>
+          </details>
         </form>
 
         <div style={{ ...card, padding: 0, overflow: "hidden" }}>
-          <div style={{ padding: 12, borderBottom: border, fontSize: 12, opacity: 0.84 }}>
+          <div style={{ padding: 12, borderBottom: border, fontSize: 16 }}>
             {total.toLocaleString()} results • page {safePage} / {pageCount}
           </div>
           <div className="inventory-table-view" style={{ overflowX: "auto" }}>
@@ -666,7 +582,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                       <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{(recommendation?.suggestedMinQty90Day ?? 0).toLocaleString()}</td>
                       <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{item.active ? "Yes" : "No"}</td>
                       <td style={{ padding: 10, borderBottom: border, minWidth: 280 }}>
-                        {renderCommentForm(item.id, comment)}
+                        {renderCommentForm(item.id, item.name, comment)}
                       </td>
                       <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap", fontSize: 12, opacity: 0.84 }}>{item.updatedAt.toLocaleString()}</td>
                     </tr>
@@ -698,9 +614,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 <article key={item.id} style={tabletCard}>
                   <div className="inventory-card-head" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
                     <div style={{ display: "grid", gap: 4 }}>
-                      <div style={{ fontSize: 12, fontWeight: 900, opacity: 0.7 }}>{item.sku}</div>
-                      <div style={{ fontSize: 18, fontWeight: 900, lineHeight: 1.2 }}>{item.name}</div>
-                      {metaLine ? <div style={{ fontSize: 13, opacity: 0.78, lineHeight: 1.35 }}>{metaLine}</div> : null}
+                      <div style={{ fontSize: 16, fontWeight: 800 }}>SKU: {item.sku}</div>
+                      <div style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.25 }}>{item.name}</div>
+                      {metaLine ? <div style={{ fontSize: 16, lineHeight: 1.45 }}>{metaLine}</div> : null}
                     </div>
 
                     <div
@@ -718,12 +634,17 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                     </div>
                   </div>
 
+                  <div style={{ ...tabletMetricCard, border: "2px solid currentColor" }}>
+                    <span style={{ fontSize: 16, fontWeight: 800 }}>In stock</span>
+                    <strong style={{ fontSize: 26 }}>{item.onHandQty.toLocaleString()}</strong>
+                  </div>
+                  <details>
+                    <summary>Order details and my note</summary>
                   <div style={tabletMetricGrid}>
                     {[
-                      ["In Stock", item.onHandQty.toLocaleString()],
                       ["Ordered", statusCounts.ordered.toLocaleString()],
                       ["Arrived", statusCounts.arrived.toLocaleString()],
-                      ["Min", item.minQty.toLocaleString()],
+                      ["Minimum stock", item.minQty.toLocaleString()],
                       [`Suggested Min (Next ${forecastLabel})`, (recommendation?.suggestedMinQty90Day ?? 0).toLocaleString()],
                     ].map(([title, value]) => (
                       <div key={`${item.id}-${title}`} style={tabletMetricCard}>
@@ -746,28 +667,25 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
                   <div style={{ display: "grid", gap: 8 }}>
                     <div style={{ fontSize: 12, fontWeight: 900, opacity: 0.78 }}>My Comment</div>
-                    {renderCommentForm(item.id, comment, true)}
+                    {renderCommentForm(item.id, item.name, comment, true)}
                   </div>
+                  </details>
                 </article>
               );
             })}
           </div>
         </div>
 
-        <div className="inventory-pagination" style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-          <Link
-            href={buildHref({ q: qRaw || undefined, active: activeFilter === null ? undefined : String(activeFilter), sort, dir, recommendation: recommendationFilter === "all" ? undefined : recommendationFilter, perPage: String(perPage), page: String(Math.max(1, safePage - 1)) })}
-            style={{ ...btn, display: "inline-flex", alignItems: "center", pointerEvents: safePage <= 1 ? "none" : "auto", opacity: safePage <= 1 ? 0.6 : 1 }}
-          >
-            Prev
-          </Link>
-          <Link
-            href={buildHref({ q: qRaw || undefined, active: activeFilter === null ? undefined : String(activeFilter), sort, dir, recommendation: recommendationFilter === "all" ? undefined : recommendationFilter, perPage: String(perPage), page: String(Math.min(pageCount, safePage + 1)) })}
-            style={{ ...btn, display: "inline-flex", alignItems: "center", pointerEvents: safePage >= pageCount ? "none" : "auto", opacity: safePage >= pageCount ? 0.6 : 1 }}
-          >
-            Next
-          </Link>
-        </div>
+        <nav className="inventory-pagination" aria-label="Inventory results pages">
+          {safePage > 1 ? <Link
+            href={buildHref({ ...Object.fromEntries(new URLSearchParams(currentHref.split("?")[1])), page: String(safePage - 1) })}
+            style={{ ...btn, display: "inline-flex", alignItems: "center" }}
+          >Previous page</Link> : null}
+          {safePage < pageCount ? <Link
+            href={buildHref({ ...Object.fromEntries(new URLSearchParams(currentHref.split("?")[1])), page: String(safePage + 1) })}
+            style={{ ...btn, display: "inline-flex", alignItems: "center" }}
+          >Next page</Link> : null}
+        </nav>
       </div>
     </main>
   );

@@ -5,6 +5,7 @@ import { Permission, Role } from "@prisma/client";
 
 import { authOptions } from "@/app/lib/auth";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
+import { canViewMaintenanceInventory, maintenanceInventoryPath } from "@/app/lib/maintenance-inventory";
 import {
   ADMIN_VIEW_TEMPERATURE_DASHBOARD,
   ADMIN_VIEW_PREVENTATIVE_MAINTENANCE,
@@ -12,7 +13,6 @@ import {
   CREATE_WORK_ORDERS_FOR_OTHERS,
   VIEW_COMPANY_VEHICLE_LOG,
   VIEW_EQUIPMENT_TRACKING,
-  VIEW_INVENTORY,
   VIEW_MAINTENANCE_REQUESTS,
   VIEW_PREVENTATIVE_MAINTENANCE,
   VIEW_RECEIPTS,
@@ -38,7 +38,7 @@ export default async function MaintenanceHomePage() {
   const perms = await loadUserPermissions(session);
 
   const canCheckout = perms.allowAll || hasAnyPermission(perms, [Permission.VIEW_CHECKOUT, Permission.CREATE_CHECKOUT]);
-  const canInventory = perms.allowAll || hasAnyPermission(perms, [VIEW_INVENTORY, Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
+  const canInventory = canViewMaintenanceInventory(perms);
   const canWorkOrders =
     perms.allowAll ||
     hasAnyPermission(perms, [
@@ -120,6 +120,18 @@ export default async function MaintenanceHomePage() {
             gap: 12,
           }}
         >
+          {canInventory ? (
+            <article style={card}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Current Inventory</h2>
+              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
+                Find a part and check how many are on hand. Read only.
+              </p>
+              <Link href={maintenanceInventoryPath} prefetch={false} style={{ ...action, display: "inline-flex", alignItems: "center", minHeight: 48, boxSizing: "border-box" }}>
+                View Current Inventory
+              </Link>
+            </article>
+          ) : null}
+
           {canWorkOrders ? (
             <article style={card}>
               <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Work Orders</h2>
@@ -267,18 +279,6 @@ export default async function MaintenanceHomePage() {
               </p>
               <Link href="/employee/live-orders" style={action}>
                 Open Live Orders
-              </Link>
-            </article>
-          ) : null}
-
-          {canInventory ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Inventory</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Browse inventory details in a read-only view without edit controls.
-              </p>
-              <Link href="/inventory" style={action}>
-                Open Inventory
               </Link>
             </article>
           ) : null}
