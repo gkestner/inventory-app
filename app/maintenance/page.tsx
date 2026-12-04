@@ -70,220 +70,67 @@ export default async function MaintenanceHomePage() {
   const canQuickCountEditor =
     perms.allowAll || hasAnyPermission(perms, [Permission.EDIT_QUICK_COUNT, Permission.ADMIN_EDIT_ITEMS]);
 
-  const border = "1px solid var(--border)";
-
-  const card: React.CSSProperties = {
-    border,
-    borderRadius: 14,
-    background: "var(--surface)",
-    boxShadow: "var(--shadow)",
-    padding: 14,
-    display: "grid",
-    gap: 8,
-  };
-
-  const action: React.CSSProperties = {
-    display: "inline-block",
-    textDecoration: "none",
-    padding: "8px 12px",
-    borderRadius: 10,
-    border,
-    background: "var(--surface-2)",
-    color: "var(--foreground)",
-    fontWeight: 800,
-    width: "fit-content",
-  };
+  const groups = [
+    { title: "Daily work", items: [
+      { enabled: canWorkOrders, title: "Work Orders", description: "Start or finish a job, or find an older work order.", href: "/maintenance/work-orders" },
+      { enabled: canInventory, title: "View Current Inventory", description: "Find a part and see how many are on hand. Read only.", href: maintenanceInventoryPath },
+      { enabled: canCheckout, title: "Parts Checkout", description: "Check parts in or out, or review checkout history.", href: "/maintenance/checkout" },
+      { enabled: canTravelLog, title: "Travel Log", description: "Review the travel entries tied to your work.", href: "/maintenance/travel-log" },
+      { enabled: canMaintenanceRequests, title: "Maintenance Requests", description: "Send and review repair requests for a store.", href: "/maintenance-requests" },
+    ] },
+    { title: "Stores and equipment", items: [
+      { enabled: canPreventativeMaintenance, title: "Preventative Maintenance", description: "Review and update the annual checklist for your stores.", href: "/maintenance/preventative-maintenance" },
+      { enabled: canRoomDiagrams, title: "Maintenance Room Diagrams", description: "Find shelf and bin locations for parts.", href: "/maintenance/room-diagrams" },
+      { enabled: canRoomDiagrams && canQuickCountEditor, title: "Quick Count Editor", description: "Enter and update inventory counts.", href: "/maintenance/room-diagrams/quick-count" },
+      { enabled: canEquipmentTracking, title: "Equipment Tracking", description: "Find installed equipment by store.", href: "/maintenance/equipment-tracking" },
+      { enabled: canVehicleLog, title: "Vehicle Maintenance Log", description: "Log vehicle work and check reminders.", href: "/maintenance/vehicle-log" },
+      { enabled: canTemperatureDashboard, title: "Temperature Dashboard", description: "Check equipment temperatures and alerts.", href: "/maintenance/temperature-dashboard" },
+    ] },
+    { title: "Office and follow-up", items: [
+      { enabled: canOfficeEntry, title: "Work Orders (Office Entry)", description: "Enter a work order on behalf of a technician.", href: "/maintenance/work-orders/office-entry" },
+      { enabled: canReceipts, title: "Receipt Data Entry", description: "Record receipts by date, store, and amount.", href: "/maintenance/receipts" },
+      { enabled: canLiveOrders, title: "Live Orders", description: "See current order activity.", href: "/employee/live-orders" },
+    ] },
+  ].map((group) => ({ ...group, items: group.items.filter((item) => item.enabled) }))
+    .filter((group) => group.items.length > 0);
 
   return (
-    <main>
-      <div>
-        <section
-          style={{
-            border,
-            borderRadius: 16,
-            background: "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 65%)",
-            boxShadow: "var(--shadow)",
-            padding: 18,
-          }}
-        >
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Maintenance Hub</h1>
-          <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.5 }}>
-            Start your day from one place: open work orders, log travel, process part checkouts, and monitor live order flow.
-          </p>
-        </section>
-
-        <section
-          style={{
-            marginTop: 14,
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-            gap: 12,
-          }}
-        >
-          {canInventory ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Current Inventory</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Find a part and check how many are on hand. Read only.
-              </p>
-              <Link href={maintenanceInventoryPath} prefetch={false} style={{ ...action, display: "inline-flex", alignItems: "center", minHeight: 48, boxSizing: "border-box" }}>
-                View Current Inventory
-              </Link>
-            </article>
-          ) : null}
-
-          {canWorkOrders ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Work Orders</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Create, update, and submit active work orders with full technician workflow support.
-              </p>
-              <Link href="/maintenance/work-orders" style={action}>
-                Open Work Orders
-              </Link>
-            </article>
-          ) : null}
-
-          {canOfficeEntry ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Work Orders (Office Entry)</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Enter work orders from paper forms on behalf of a technician by selecting the target user.
-              </p>
-              <Link href="/maintenance/work-orders/office-entry" style={action}>
-                Open Office Entry
-              </Link>
-            </article>
-          ) : null}
-
-          {canTravelLog ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Travel Log</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Track travel entries tied to your field work for accurate reporting and handoff.
-              </p>
-              <Link href="/maintenance/travel-log" style={action}>
-                Open Travel Log
-              </Link>
-            </article>
-          ) : null}
-
-          {canReceipts ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Receipt Data Entry</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Enter receipt details with date, store, amount, areas, and optional notes.
-              </p>
-              <Link href="/maintenance/receipts" style={action}>
-                Open Receipt Entry
-              </Link>
-            </article>
-          ) : null}
-
-          {canCheckout ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Checkout</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Check out inventory items to stores or technicians and flag parts that need reorder.
-              </p>
-              <Link href="/maintenance/checkout" style={action}>
-                Open Checkout
-              </Link>
-            </article>
-          ) : null}
-
-          {canPreventativeMaintenance ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Preventative Maintenance</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Manage the annual PM checklist by location. Assignments follow your primary stores under the Maintenance title.
-              </p>
-              <Link href="/maintenance/preventative-maintenance" style={action}>
-                Open PM List
-              </Link>
-            </article>
-          ) : null}
-
-          {canEquipmentTracking ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Equipment Tracking</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Store-by-store equipment log for HVAC, refrigeration, signs, and other installed assets.
-              </p>
-              <Link href="/maintenance/equipment-tracking" style={action}>
-                Open Equipment Log
-              </Link>
-            </article>
-          ) : null}
-
-          {canVehicleLog ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Vehicle Maintenance Log</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Quick entry page for technicians to log company vehicle work and complete reminders.
-              </p>
-              <Link href="/maintenance/vehicle-log" style={action}>
-                Open Vehicle Log
-              </Link>
-            </article>
-          ) : null}
-
-          {canMaintenanceRequests ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Maintenance Requests</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Submit and track store maintenance requests with automatic routing to the assigned maintenance technician.
-              </p>
-              <Link href="/maintenance-requests" style={action}>
-                Open Requests
-              </Link>
-            </article>
-          ) : null}
-
-          {canTemperatureDashboard ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Temperature Dashboard</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Monitor Mocreo hub temperatures and route alerts to the assigned maintenance tech and selected recipients.
-              </p>
-              <Link href="/maintenance/temperature-dashboard" style={action}>
-                Open Temperature Dashboard
-              </Link>
-            </article>
-          ) : null}
-
-          {canRoomDiagrams ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Maintenance Room Diagrams</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Search and highlight part locations across maintenance location, shelf, and bin diagrams.
-              </p>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Link href="/maintenance/room-diagrams" style={action}>
-                  Open Room Diagrams
+    <main className="maintenance-home">
+      <style>{`
+        .maintenance-home { width: min(100%, 70rem); margin-inline: auto; padding: clamp(12px, 2vw, 22px); box-sizing: border-box; }
+        .maintenance-home-title { padding: clamp(16px, 3vw, 28px); border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 65%); }
+        .maintenance-home-title h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
+        .maintenance-home-title p { margin: 6px 0 0; line-height: 1.5; }
+        .maintenance-home section { margin-top: 22px; }
+        .maintenance-home section h2 { margin: 0 0 10px; font-size: 20px; }
+        .maintenance-home-links { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+        .maintenance-home-links li { min-width: 0; display: grid; }
+        .maintenance-home-links a { min-height: 62px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--foreground); text-decoration: none; }
+        .maintenance-home-links a:hover, .maintenance-home-links a:focus-visible { background: var(--surface-2); }
+        .maintenance-home-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+        .maintenance-home-links strong { font-size: 17px; }
+        .maintenance-home-links span { color: var(--muted); line-height: 1.4; }
+      `}</style>
+      <header className="maintenance-home-title">
+        <h1>Maintenance Hub</h1>
+        <p>Find tools for your day, from work orders and parts to store maintenance.</p>
+      </header>
+      {groups.length === 0 ? <p>No maintenance tools are assigned to your account.</p> : null}
+      {groups.map((group) => (
+        <section key={group.title} aria-label={group.title}>
+          <h2>{group.title}</h2>
+          <ul className="maintenance-home-links">
+            {group.items.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} aria-label={item.href === maintenanceInventoryPath ? "View Current Inventory" : undefined} prefetch={item.href === maintenanceInventoryPath ? false : undefined}>
+                  <strong>{item.title}</strong>
+                  <span>{item.description}</span>
                 </Link>
-                {canQuickCountEditor ? (
-                  <Link href="/maintenance/room-diagrams/quick-count" style={action}>
-                    Open Quick Count Editor
-                  </Link>
-                ) : null}
-              </div>
-            </article>
-          ) : null}
-
-          {canLiveOrders ? (
-            <article style={card}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Live Orders</h2>
-              <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
-                Watch operational order movement in real time for immediate status visibility.
-              </p>
-              <Link href="/employee/live-orders" style={action}>
-                Open Live Orders
-              </Link>
-            </article>
-          ) : null}
+              </li>
+            ))}
+          </ul>
         </section>
-      </div>
+      ))}
     </main>
   );
 }

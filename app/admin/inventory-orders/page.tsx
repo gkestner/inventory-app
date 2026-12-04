@@ -662,7 +662,7 @@ export default async function AdminInventoryOrdersPage({
         draft("draft_newPartNumber"),
     );
 
-  const controlLabel: CSSProperties = { display: "grid", gap: 6, fontSize: 12, opacity: 0.9, fontWeight: 900 };
+  const controlLabel: CSSProperties = { display: "grid", gap: 6, fontSize: 15, opacity: 0.9, fontWeight: 900 };
   const controlBase: CSSProperties = {
     width: "100%",
     boxSizing: "border-box",
@@ -671,8 +671,8 @@ export default async function AdminInventoryOrdersPage({
     border,
     background: surface,
     color: fg,
-    outline: "none",
-    fontSize: 14,
+    minHeight: 48,
+    fontSize: 16,
     minWidth: 0,
   };
   const btn: CSSProperties = {
@@ -683,8 +683,9 @@ export default async function AdminInventoryOrdersPage({
     color: fg,
     fontWeight: 900,
     cursor: "pointer",
-    lineHeight: 1,
-    whiteSpace: "nowrap",
+    minHeight: 48,
+    fontSize: 15,
+    lineHeight: 1.25,
   };
   const btnPrimary: CSSProperties = {
     ...btn,
@@ -1327,10 +1328,15 @@ export default async function AdminInventoryOrdersPage({
   }
 
   return (
-    <main style={{ padding: 16 }}>
-      <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: fg }}>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Order History</h1>
+    <main className="office-orders" style={{ padding: "clamp(8px, 2vw, 16px)" }}>
+      <style>{`
+        .office-orders .order-shortcuts a { min-height: 48px; display: inline-flex; align-items: center; }
+        .office-orders :is(input, select, button):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+      `}</style>
+      <div style={{ padding: "clamp(6px, 2vw, 16px)", maxWidth: 1400, margin: "0 auto", color: fg }}>
+        <h1 style={{ fontSize: "clamp(24px, 3.8vw, 32px)", fontWeight: 900, margin: 0 }}>Inventory Orders</h1>
+        <p style={{ margin: "6px 0 12px", color: "var(--muted)", fontSize: 16 }}>Create orders, track arrivals, and find completed orders.</p>
+        <div className="order-shortcuts" aria-label="Related inventory pages" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
 
           <Link
             href="/admin/items"

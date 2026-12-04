@@ -1,6 +1,6 @@
 {
   "name": "inventory-app",
-  "version": "0.1.26",
+  "version": "0.1.28",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
@@ -9,14 +9,19 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:work-orders": "tsx --test app/lib/work-order-notes.test.ts",
+    "test:work-orders": "tsx --test app/lib/work-order-notes.test.ts app/lib/work-order-history-list.test.ts",
     "test:work-orders:browser": "node scripts/test-work-order-completion-browser.js",
     "test:inventory": "tsx --test app/lib/inventory-pending-orders.test.ts app/lib/inventory-ignore.test.ts app/lib/inventory-order-flags.test.ts app/lib/inventory-search.test.ts",
     "test:notifications": "tsx --test app/lib/notification-counts.test.ts app/lib/notification-inbox.test.ts app/lib/notification-email.test.ts app/lib/notification-oversight.test.ts",
     "test:reminders": "tsx --test app/lib/reminder-dates.test.ts app/lib/pm-compliance-rules.test.ts app/lib/reminder-auth.test.ts app/lib/notification-reminders.test.ts app/lib/compliance-fields.test.ts app/lib/reminder-email-events.test.ts app/lib/reminder-email-contacts.test.ts",
     "test:history": "tsx --test app/lib/compliance-history.test.ts app/admin/reports/compliance-history/report-data.test.ts app/admin/reports/compliance-history/history-pdf.test.ts",
     "seed": "prisma db seed",
-    "test:maintenance-inventory:browser": "node scripts/test-maintenance-inventory-browser.js"
+    "test:maintenance-inventory:browser": "node scripts/test-maintenance-inventory-browser.js",
+    "test:checkout-transactions": "node --test scripts/test-checkout-transactions.js",
+    "test:work-orders:history:browser": "node scripts/test-work-order-history-browser.js",
+    "test:layout:shared": "node scripts/test-shared-layout-browser.js",
+    "test:layout:maintenance": "node scripts/test-maintenance-page-layout-browser.js",
+    "test:layout:office": "node scripts/test-office-layout-browser.js"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

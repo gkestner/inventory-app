@@ -1,12 +1,12 @@
 // app/components/UserNav.tsx
 import Link from "next/link";
-import Script from "next/script";
-import type { CSSProperties } from "react";
+import SiteNavigation from "@/app/components/SiteNavigation";
 import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/app/lib/auth";
 import { Permission } from "@prisma/client";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
+import { canOpenOfficeInventory, canViewMaintenanceInventory, maintenanceInventoryPath } from "@/app/lib/maintenance-inventory";
 import { prisma } from "@/app/lib/prisma";
 import { unreadNotificationWhere } from "@/app/lib/notification-counts";
 import NotificationBadge from "@/app/components/NotificationBadge";
@@ -16,7 +16,6 @@ import {
   CREATE_WORK_ORDERS_FOR_OTHERS,
   VIEW_COMPANY_VEHICLE_LOG,
   VIEW_EQUIPMENT_TRACKING,
-  VIEW_INVENTORY,
   VIEW_MAINTENANCE_REQUESTS,
   VIEW_PREVENTATIVE_MAINTENANCE,
   VIEW_RECEIPTS,
@@ -43,64 +42,6 @@ export default async function UserNav() {
     ? await prisma.notification.count({ where: unreadNotificationWhere(me.id) })
     : 0;
 
-  const shell: CSSProperties = { color: "var(--foreground)" };
-
-  const inner: CSSProperties = {};
-
-  const left: CSSProperties = {
-    display: "flex",
-    gap: 10,
-    alignItems: "center",
-    flexWrap: "wrap",
-    minWidth: 0,
-  };
-
-  const brand: CSSProperties = {};
-
-  const linkStyle: CSSProperties = { whiteSpace: "nowrap" };
-
-  const summaryStyle: CSSProperties = {
-    listStyle: "none",
-    padding: "6px 10px",
-    borderRadius: 10,
-    border: "1px solid var(--border)",
-    color: "var(--foreground)",
-    fontWeight: 900,
-    opacity: 0.92,
-    whiteSpace: "nowrap",
-    cursor: "pointer",
-    userSelect: "none",
-  };
-
-  const detailsStyle: CSSProperties = {
-    position: "relative",
-    display: "inline-block",
-  };
-
-  const menuStyle: CSSProperties = {
-    position: "absolute",
-    top: "calc(100% + 8px)",
-    left: 0,
-    zIndex: 3000,
-    minWidth: 220,
-    padding: 8,
-    borderRadius: 12,
-    border: "1px solid var(--border)",
-    background: "var(--background)",
-    color: "var(--foreground)",
-    boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
-  };
-
-  const menuItemStyle: CSSProperties = {
-    display: "block",
-    padding: "8px 10px",
-    borderRadius: 10,
-    textDecoration: "none",
-    color: "var(--foreground)",
-    fontWeight: 800,
-    whiteSpace: "nowrap",
-  };
-
   const canWorkOrders =
     perms.allowAll ||
     hasAnyPermission(perms, [
@@ -116,7 +57,8 @@ export default async function UserNav() {
   const canTravelLog = perms.allowAll || hasAnyPermission(perms, [Permission.VIEW_WORK_ORDERS]);
 
   const canCheckout = perms.allowAll || hasAnyPermission(perms, [Permission.VIEW_CHECKOUT, Permission.CREATE_CHECKOUT]);
-  const canInventory = perms.allowAll || hasAnyPermission(perms, [VIEW_INVENTORY, Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
+  const canInventory = canViewMaintenanceInventory(perms);
+  const canOfficeInventory = canOpenOfficeInventory(perms);
   const canMaintenanceRequests = perms.allowAll || hasAnyPermission(perms, [VIEW_MAINTENANCE_REQUESTS]);
   const canTemperatureDashboard =
     perms.allowAll || hasAnyPermission(perms, [VIEW_TEMPERATURE_DASHBOARD, ADMIN_VIEW_TEMPERATURE_DASHBOARD]);
@@ -147,128 +89,65 @@ export default async function UserNav() {
       : "/";
 
   return (
-    <div className="site-nav-shell" style={shell} data-user-nav-root>
-      <div className="site-nav-inner" style={inner}>
-        <div style={left}>
-          <style>{`
-            details > summary::-webkit-details-marker { display: none; }
-            details[data-user-dropdown][open] { z-index: 4000; }
-          `}</style>
-
-          <Script id="user-nav-dropdown-behavior" strategy="afterInteractive">{`
-(function () {
-  function getRoot() {
-    return document.querySelector('[data-user-nav-root]');
-  }
-
-  function getOpen(root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll('details[data-user-dropdown][open]'));
-  }
-
-  function closeAll(root) {
-    var nodes = getOpen(root);
-    for (var i = 0; i < nodes.length; i++) nodes[i].removeAttribute('open');
-  }
-
-  function bind() {
-    var root = getRoot();
-    if (!root || root.__userNavBound) return;
-    root.__userNavBound = true;
-
-    // Keep only one dropdown open at a time.
-    root.addEventListener('toggle', function (e) {
-      var t = e.target;
-      if (!t || t.tagName !== 'DETAILS') return;
-      if (!t.matches('details[data-user-dropdown]')) return;
-      if (!t.hasAttribute('open')) return;
-
-      var opened = getOpen(root);
-      for (var i = 0; i < opened.length; i++) {
-        if (opened[i] !== t) opened[i].removeAttribute('open');
-      }
-    }, true);
-
-    // Click outside closes dropdowns.
-    document.addEventListener('click', function (e) {
-      var r = getRoot();
-      if (!r) return;
-      var t = e.target;
-      if (t && t.closest && t.closest('[data-user-nav-root]')) return;
-      closeAll(r);
-    }, false);
-
-    // Clicking nav links closes dropdowns.
-    root.addEventListener('click', function (e) {
-      var t = e.target;
-      if (!t || !t.closest) return;
-      var link = t.closest('a[href]');
-      if (!link) return;
-      closeAll(root);
-    }, true);
-
-    document.addEventListener('keydown', function (e) {
-      if (!e || e.key !== 'Escape') return;
-      var r = getRoot();
-      if (!r) return;
-      closeAll(r);
-    }, true);
-  }
-
-  bind();
-  setTimeout(bind, 250);
-})();
-          `}</Script>
-
-          <Link href={homeHref} className="site-brand" style={brand}>
-            Maintenance
-          </Link>
-
+    <SiteNavigation
+      label="Main navigation"
+      brand={<Link href={homeHref} className="site-brand">Success Plus</Link>}
+      primary={<>
           {canWorkOrders ? (
-            <Link href="/maintenance/work-orders" className="site-link" style={linkStyle}>
+            <Link href="/maintenance/work-orders" className="site-link">
               Work Orders
             </Link>
           ) : null}
 
           {canCheckout ? (
-            <Link href="/maintenance/checkout" className="site-link" style={linkStyle}>
+            <Link href="/maintenance/checkout" className="site-link">
               Checkout
             </Link>
           ) : null}
 
           {canInventory ? (
-            <Link href="/inventory" className="site-link" style={linkStyle}>
-              Inventory
+            <Link href={maintenanceInventoryPath} prefetch={false} className="site-link">
+              Current Inventory
+            </Link>
+          ) : null}
+
+      </>}
+    >
+      <div className="site-nav-links">
+          {canOfficeInventory ? (
+            <Link href="/inventory" className="site-link">
+              Office Inventory
             </Link>
           ) : null}
 
           {canMaintenanceRequests ? (
-            <Link href="/maintenance-requests" className="site-link" style={linkStyle}>
+            <Link href="/maintenance-requests" className="site-link">
               Requests
             </Link>
           ) : null}
 
           {canTemperatureDashboard ? (
-            <Link href="/maintenance/temperature-dashboard" className="site-link" style={linkStyle}>
+            <Link href="/maintenance/temperature-dashboard" className="site-link">
               Temperature Dashboard
             </Link>
           ) : null}
 
           {(canOfficeEntry || canTravelLog || canReceipts) && (
-            <details data-user-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>More</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Operations</summary>
+              <div className="site-nav-menu">
                 {canOfficeEntry ? (
-                  <Link href="/maintenance/work-orders/office-entry" style={menuItemStyle}>
+                  <Link href="/maintenance/work-orders/office-entry" className="site-nav-item">
                     Office Entry
                   </Link>
                 ) : null}
                 {canReceipts ? (
-                  <Link href="/maintenance/receipts" style={menuItemStyle}>
+                  <Link href="/maintenance/receipts" className="site-nav-item">
                     Receipts
                   </Link>
                 ) : null}
                 {canTravelLog ? (
-                  <Link href="/maintenance/travel-log" style={menuItemStyle}>
+                  <Link href="/maintenance/travel-log" className="site-nav-item">
                     Travel Log
                   </Link>
                 ) : null}
@@ -277,42 +156,42 @@ export default async function UserNav() {
           )}
 
           {canLiveOrders ? (
-            <Link href="/employee/live-orders" className="site-link" style={linkStyle}>
+            <Link href="/employee/live-orders" className="site-link">
               Live Orders
             </Link>
           ) : null}
 
           {(canPreventativeMaintenance || canEquipmentTracking || canVehicleLog || canRoomDiagrams || canQuickCountEditor) && (
-            <details data-user-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>PM List</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Maintenance tools</summary>
+              <div className="site-nav-menu">
                 {canPreventativeMaintenance ? (
-                  <Link href="/maintenance/preventative-maintenance/compliance" style={menuItemStyle}>
+                  <Link href="/maintenance/preventative-maintenance/compliance" className="site-nav-item">
                     Compliance &amp; Testing
                   </Link>
                 ) : null}
                 {canEquipmentTracking ? (
-                  <Link href="/maintenance/equipment-tracking" style={menuItemStyle}>
+                  <Link href="/maintenance/equipment-tracking" className="site-nav-item">
                     Equipment Tracking
                   </Link>
                 ) : null}
                 {canPreventativeMaintenance ? (
-                  <Link href="/maintenance/preventative-maintenance" style={menuItemStyle}>
+                  <Link href="/maintenance/preventative-maintenance" className="site-nav-item">
                     Preventative Maintenance
                   </Link>
                 ) : null}
                 {canRoomDiagrams ? (
-                  <Link href="/maintenance/room-diagrams" style={menuItemStyle}>
+                  <Link href="/maintenance/room-diagrams" className="site-nav-item">
                     Room Diagrams
                   </Link>
                 ) : null}
                 {canQuickCountEditor ? (
-                  <Link href="/maintenance/room-diagrams/quick-count" style={menuItemStyle}>
+                  <Link href="/maintenance/room-diagrams/quick-count" className="site-nav-item">
                     Quick Count Editor
                   </Link>
                 ) : null}
                 {canVehicleLog ? (
-                  <Link href="/maintenance/vehicle-log" style={menuItemStyle}>
+                  <Link href="/maintenance/vehicle-log" className="site-nav-item">
                     Vehicle Log
                   </Link>
                 ) : null}
@@ -321,56 +200,14 @@ export default async function UserNav() {
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <Link
-            href="/notifications"
-            className="site-link"
-            style={{
-              padding: "6px 12px",
-              borderRadius: 10,
-              border: "1px solid var(--border)",
-              background: "var(--surface)",
-              textDecoration: "none",
-              fontWeight: 700,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            Notifications
-            {me?.active ? <NotificationBadge userId={me.id} initialCount={unreadCount} /> : null}
-          </Link>
-
-          <Link
-            href="/settings"
-            className="site-link"
-            style={{
-              padding: "6px 12px",
-              borderRadius: 10,
-              border: "1px solid var(--border)",
-              background: "var(--surface)",
-              textDecoration: "none",
-              fontWeight: 700,
-            }}
-          >
-            Settings
-          </Link>
-
-          <SignOutButton
-            label="Logout"
-            callbackUrl="/login"
-            style={{
-              padding: "6px 12px",
-              borderRadius: 10,
-              border: "1px solid color-mix(in srgb, var(--brand) 55%, var(--border))",
-              background: "linear-gradient(160deg, var(--brand-2) 0%, var(--brand) 100%)",
-              color: "var(--brand-contrast)",
-              fontWeight: 800,
-              cursor: "pointer",
-            }}
-          />
-        </div>
+      <div className="site-nav-actions">
+        <Link href="/notifications" className="site-link">
+          Notifications
+          {me?.active ? <NotificationBadge userId={me.id} initialCount={unreadCount} /> : null}
+        </Link>
+        <Link href="/settings" className="site-link">Settings</Link>
+        <SignOutButton label="Log out" callbackUrl="/login" className="site-action" />
       </div>
-    </div>
+    </SiteNavigation>
   );
 }

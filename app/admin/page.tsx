@@ -112,208 +112,78 @@ export default async function AdminHomePage() {
   const canMaintenanceRequests = perms.allowAll || hasAnyPermissionLocal(perms, [ADMIN_VIEW_MAINTENANCE_REQUESTS]);
   const canTemperatureDashboard = perms.allowAll || hasAnyPermissionLocal(perms, [ADMIN_VIEW_TEMPERATURE_DASHBOARD]);
 
-  const grid: CSSProperties = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-    gap: 12,
-    marginTop: 14,
-  };
+  type WorkspaceTile = { visible: boolean; title: string; description: string; href: string };
+  const canReceiving = hasAnyPermissionLocal(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
+  const groups: { key: string; title: string; description: string; tiles: WorkspaceTile[] }[] = [
+    {
+      key: "stock", title: "Inventory and ordering", description: "Find parts, track orders, and put received items into stock.",
+      tiles: [
+        { visible: canOrders, title: "Inventory Orders", description: "Create an order or find an earlier one.", href: "/admin/inventory-orders" },
+        { visible: canOrders && !canReceiving, title: "Order Arrivals", description: "Open the arrivals section of order history.", href: "/admin/inventory-orders?tab=arrived" },
+        { visible: canReceiving, title: "Receiving Queue", description: "Find delivered parts that still need to be added to inventory. For partial receipts, open the order in Inventory Orders.", href: "/admin/inventory-receiving" },
+        { visible: canItems, title: "Items", description: "Find a part and review item details, suppliers or counts.", href: "/admin/items" },
+        { visible: canLiveOrders, title: "Live Orders", description: "See what is ordered, what has arrived, and what is complete.", href: "/admin/live-orders" },
+      ],
+    },
+    {
+      key: "maintenance", title: "Maintenance and work orders", description: "Find work, check service history, and manage store equipment.",
+      tiles: [
+        { visible: canWorkOrders, title: "Work Orders", description: "Review and manage technician work orders.", href: "/admin/work-orders" },
+        { visible: canMaintenanceRequests, title: "Maintenance Requests", description: "Review store issues and route them to the right technician.", href: "/admin/maintenance-requests" },
+        { visible: canTickets, title: "Parts Checkout Tickets", description: "Review parts tickets, prepare invoices, or export history.", href: "/admin/maintenance-tickets" },
+        { visible: canPreventativeMaintenance, title: "Preventive Maintenance", description: "Review scheduled service and completion by store.", href: "/admin/preventative-maintenance" },
+        { visible: canEquipmentTracking, title: "Equipment Tracking", description: "Find installed equipment and its store history.", href: "/admin/equipment-tracking" },
+        { visible: canTemperatureDashboard, title: "Temperature Dashboard", description: "Review sensor readings and temperature alerts.", href: "/maintenance/temperature-dashboard" },
+        { visible: canCompanyVehicles, title: "Company Vehicles", description: "Find service records and mileage or date reminders.", href: "/admin/company-vehicles" },
+      ],
+    },
+    {
+      key: "setup", title: "People and stores", description: "Manage the users and locations available to the app.",
+      tiles: [
+        { visible: canUsers, title: "Users", description: "Manage employee accounts and assignments.", href: "/admin/users" },
+        { visible: canLocations, title: "Locations", description: "Manage the store list used throughout the app.", href: "/admin/locations" },
+      ],
+    },
+  ].map((group) => ({ ...group, tiles: group.tiles.filter((tile) => tile.visible) })).filter((group) => group.tiles.length > 0);
 
+  const tileGrid: CSSProperties = {
+    display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+  };
   const border = "1px solid var(--border)";
-  const surface = "var(--surface)";
-  const fg = "var(--foreground)";
-  const soft = "var(--surface-2)";
-
-  const card: CSSProperties = {
-    border,
-    borderRadius: 14,
-    background: surface,
-    padding: 14,
-    boxShadow: "var(--shadow)",
-    display: "grid",
-    gap: 6,
-  };
-
-  const title: CSSProperties = { fontSize: 16, fontWeight: 900, margin: 0, color: fg };
-  const desc: CSSProperties = {
-    margin: "8px 0 0 0",
-    opacity: 0.82,
-    fontSize: 13,
-    lineHeight: 1.35,
-    color: fg,
-  };
-
-  const linkStyle: CSSProperties = {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 12,
-    padding: "10px 12px",
-    borderRadius: 12,
-    border,
-    background: "linear-gradient(160deg, var(--brand-2) 0%, var(--brand) 100%)",
-    color: "var(--brand-contrast)",
-    fontSize: 13,
-    textDecoration: "none",
-    width: "fit-content",
-    fontWeight: 900,
-  };
-
-  const mutedLink: CSSProperties = {
-    ...linkStyle,
-    background: soft,
-    color: fg,
-    opacity: 0.92,
-  };
-
-  const email = (session.user as unknown as { email?: string | null } | null)?.email ?? "—";
 
   return (
-    <main>
-      <div>
-        <section
-          style={{
-            border,
-            borderRadius: 16,
-            background: "linear-gradient(155deg, color-mix(in srgb, var(--brand) 16%, var(--surface)) 0%, var(--surface) 68%)",
-            boxShadow: "var(--shadow)",
-            padding: 18,
-          }}
-        >
-          <h1 style={{ margin: 0, fontSize: 30, fontWeight: 950, lineHeight: 1.05 }}>Admin Operations Center</h1>
-          <div style={{ marginTop: 8, color: "var(--muted)", fontSize: 14 }}>Signed in: {email}</div>
-          <p style={{ margin: "10px 0 0", maxWidth: 900, lineHeight: 1.55, color: "var(--muted)" }}>
-            Manage inventory, users, reporting, locations, and maintenance workflows from a unified command surface.
-          </p>
+    <main className="office-home" style={{ display: "grid", gap: 20, maxWidth: 1250, margin: "0 auto", padding: "clamp(10px, 2.5vw, 24px)" }}>
+      <style>{`
+        .office-home .office-tile:hover { border-color: var(--brand); background: var(--surface-2); }
+        .office-home .office-tile:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+      `}</style>
+      <header style={{ border, borderRadius: 16, background: "var(--surface)", padding: "clamp(16px, 3vw, 24px)" }}>
+        <h1 style={{ margin: 0, fontSize: "clamp(26px, 3.5vw, 36px)", lineHeight: 1.15 }}>Office Dashboard</h1>
+        <p style={{ margin: "8px 0 0", color: "var(--muted)", fontSize: 16 }}>
+          Start with inventory or work orders, or manage your people and stores.
+        </p>
+      </header>
+      {groups.map((group) => (
+        <section key={group.key} aria-labelledby={"office-" + group.key} style={{ display: "grid", gap: 10 }}>
+          <div>
+            <h2 id={"office-" + group.key} style={{ margin: 0, fontSize: 21 }}>{group.title}</h2>
+            <p style={{ margin: "3px 0 0", color: "var(--muted)", fontSize: 15 }}>{group.description}</p>
+          </div>
+          <div style={tileGrid}>
+            {group.tiles.map((tile) => (
+              <Link key={tile.href} href={tile.href} prefetch={false} className="office-tile" style={{
+                display: "grid", gap: 7, alignContent: "start", minHeight: 92, minWidth: 0,
+                border, borderRadius: 12, background: "var(--surface)", padding: "14px 16px",
+                textDecoration: "none", color: "var(--foreground)", overflowWrap: "anywhere",
+              }}>
+                <span style={{ fontWeight: 900, fontSize: 17 }}>{tile.title}</span>
+                <span style={{ color: "var(--muted)", fontSize: 15, lineHeight: 1.4 }}>{tile.description}</span>
+              </Link>
+            ))}
+          </div>
         </section>
-
-        <div style={grid}>
-        {canCompanyVehicles ? (
-          <div style={card}>
-            <h2 style={title}>Company Vehicles</h2>
-            <p style={desc}>Manage fleet reminders by mileage or time, and track service work with maintenance-user log entries.</p>
-            <Link href="/admin/company-vehicles" style={linkStyle}>
-              Open Fleet Log →
-            </Link>
-          </div>
-        ) : null}
-
-        {canEquipmentTracking ? (
-          <div style={card}>
-            <h2 style={title}>Equipment Tracking</h2>
-            <p style={desc}>Master equipment inventory log for each store, sectioned by hot bar, HVAC, freezers, signs, and more.</p>
-            <Link href="/admin/equipment-tracking" style={linkStyle}>
-              Open Equipment Log →
-            </Link>
-          </div>
-        ) : null}
-
-        {canOrders ? (
-          <div style={card}>
-            <h2 style={title}>Inventory Orders</h2>
-            <p style={desc}>Order history + receive/process screen. Create orders, track phases, move qty into inventory with guards.</p>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <Link href="/admin/inventory-orders" style={linkStyle}>
-                Open Orders →
-              </Link>
-              <Link href="/admin/inventory-orders?tab=arrived" style={mutedLink}>
-                Arrived / Processing →
-              </Link>
-            </div>
-          </div>
-        ) : null}
-
-        {canItems ? (
-          <div style={card}>
-            <h2 style={title}>Items</h2>
-            <p style={desc}>Manage SKUs, costs, suppliers, min qty, and perform import/export.</p>
-            <Link href="/admin/items" style={linkStyle}>
-              Open Items →
-            </Link>
-          </div>
-        ) : null}
-
-        {canLiveOrders ? (
-          <div style={card}>
-            <h2 style={title}>Live Orders Board</h2>
-            <p style={desc}>Day-to-day operational board with 3 columns (ORDERED / ARRIVED / COMPLETED) and quick actions.</p>
-            <Link href="/admin/live-orders" style={linkStyle}>
-              Open Live Orders →
-            </Link>
-          </div>
-        ) : null}
-
-        {canLocations ? (
-          <div style={card}>
-            <h2 style={title}>Locations</h2>
-            <p style={desc}>Manage location list used across modules.</p>
-            <Link href="/admin/locations" style={linkStyle}>
-              Open Locations →
-            </Link>
-          </div>
-        ) : null}
-
-        {canMaintenanceRequests ? (
-          <div style={card}>
-            <h2 style={title}>Maintenance Requests (Issue Queue)</h2>
-            <p style={desc}>Store issue queue with assigned maintenance tech routing, resolution, and archive workflow. Separate from parts checkout tickets.</p>
-            <Link href="/admin/maintenance-requests" style={linkStyle}>
-              Open Request Queue →
-            </Link>
-          </div>
-        ) : null}
-
-        {canTickets ? (
-          <div style={card}>
-            <h2 style={title}>Maintenance Tickets (Parts Checkout)</h2>
-            <p style={desc}>Parts checkout ticket invoice/export workflow. Separate from maintenance issue requests.</p>
-            <Link href="/admin/maintenance-tickets" style={linkStyle}>
-              Open Tickets →
-            </Link>
-          </div>
-        ) : null}
-
-        {canPreventativeMaintenance ? (
-          <div style={card}>
-            <h2 style={title}>Preventative Maintenance</h2>
-            <p style={desc}>Annual PM matrix by location with technician grouping based on primary Maintenance assignments.</p>
-            <Link href="/admin/preventative-maintenance" style={linkStyle}>
-              Open PM List →
-            </Link>
-          </div>
-        ) : null}
-
-        {canTemperatureDashboard ? (
-          <div style={card}>
-            <h2 style={title}>Temperature Dashboard</h2>
-            <p style={desc}>Configure Mocreo hubs and alert routing to assigned maintenance staff and extra recipients.</p>
-            <Link href="/maintenance/temperature-dashboard" style={linkStyle}>
-              Open Temperature Dashboard →
-            </Link>
-          </div>
-        ) : null}
-
-        {canUsers ? (
-          <div style={card}>
-            <h2 style={title}>Users</h2>
-            <p style={desc}>Create and manage users (admin-only).</p>
-            <Link href="/admin/users" style={linkStyle}>
-              Open Users →
-            </Link>
-          </div>
-        ) : null}
-
-        {canWorkOrders ? (
-          <div style={card}>
-            <h2 style={title}>Work Orders</h2>
-            <p style={desc}>Admin view/edit of work orders.</p>
-            <Link href="/admin/work-orders" style={linkStyle}>
-              Open Work Orders →
-            </Link>
-          </div>
-        ) : null}
-        </div>
-      </div>
+      ))}
+      {!groups.length ? <p>No office tools are assigned to this account.</p> : null}
     </main>
   );
 }

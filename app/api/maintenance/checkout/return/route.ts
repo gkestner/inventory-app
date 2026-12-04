@@ -4,6 +4,7 @@ import { InvoiceVendor, Permission, Prisma } from "@prisma/client";
 
 import { authOptions } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
+import { lockCheckoutInventoryItem } from "@/app/lib/checkout-transaction";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -178,6 +179,9 @@ export async function POST(req: NextRequest) {
     }
 
     await prisma.$transaction(async (tx) => {
+      // Lock before checking linked returns so concurrent requests cannot both spend the same remaining quantity.
+      await lockCheckoutInventoryItem(tx, itemId);
+
       let originalCheckout: {
         id: string;
         status: "OPEN" | "INVOICED" | "VOIDED";
@@ -312,7 +316,7 @@ export async function POST(req: NextRequest) {
           taxableSnapshot: item.taxable,
         },
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 
     return returnRedirect(req, { okReturn: "1" });
   } catch (e: unknown) {

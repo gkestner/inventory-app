@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import type { CSSProperties } from "react";
 import { Permission } from "@prisma/client";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
+import { maintenanceInventoryPath } from "@/app/lib/maintenance-inventory";
 import { parseHiddenFromDropdowns } from "@/app/lib/user-preferences";
 
 // ✅ Reuse the same searchable picker used on inventory-orders
@@ -120,6 +121,23 @@ export default async function MaintenanceCheckoutPage({
 }) {
   try {
     const { session, perms } = await requireCheckoutView();
+    if (!hasAnyPermission(perms, [Permission.CREATE_CHECKOUT])) {
+      const linkStyle: CSSProperties = {
+        minHeight: 48, display: "inline-flex", alignItems: "center", padding: "0 14px",
+        borderRadius: 10, border: "1px solid var(--border)", color: "var(--foreground)",
+        background: "var(--surface-2)", fontSize: 16, fontWeight: 800,
+      };
+      return (
+        <main style={{ margin: "0 auto", maxWidth: 900, padding: 16 }}>
+          <h1>Parts Checkout</h1>
+          <p style={{ fontSize: 16 }}>You can view stock and past checkouts. Your account cannot post checkouts or returns.</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+            <Link href="/maintenance/checkout/history" style={linkStyle}>Checkout History</Link>
+            <Link href={maintenanceInventoryPath} prefetch={false} style={linkStyle}>Current Inventory</Link>
+          </div>
+        </main>
+      );
+    }
 
   const sp = await searchParams;
   const ok = sp.ok === "1";
@@ -327,7 +345,7 @@ export default async function MaintenanceCheckoutPage({
   const sectionCardStyle: CSSProperties = {
     border: "1px solid rgba(128,128,128,0.28)",
     borderRadius: 18,
-    padding: 24,
+    padding: "clamp(12px, 2.5vw, 24px)",
     display: "grid",
     gap: 18,
     background: "color-mix(in srgb, var(--background) 94%, white 6%)",
@@ -341,6 +359,8 @@ export default async function MaintenanceCheckoutPage({
     fontWeight: 800,
     fontSize: 18,
     width: 260,
+    maxWidth: "100%",
+    boxSizing: "border-box",
     borderRadius: 14,
     color: "var(--foreground)",
     cursor: "pointer",
@@ -352,6 +372,8 @@ export default async function MaintenanceCheckoutPage({
     justifyContent: "center",
     minHeight: 58,
     width: 180,
+    maxWidth: "100%",
+    boxSizing: "border-box",
     padding: "14px 18px",
     borderRadius: 14,
     border: "1px solid rgba(128,128,128,0.4)",
@@ -364,57 +386,44 @@ export default async function MaintenanceCheckoutPage({
 
   const twoCol: CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
     gap: 16,
     alignItems: "start",
   };
 
     return (
-    <div style={{ padding: 28, maxWidth: 1080, margin: "0 auto" }}>
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
-        <Link
-          href="/maintenance/checkout/history"
-          style={{
-            minHeight: 52,
-            padding: "12px 16px",
-            borderRadius: 14,
-            border: "1px solid rgba(128,128,128,0.4)",
-            background: "color-mix(in srgb, var(--background) 92%, white 8%)",
-            color: "var(--foreground)",
-            textDecoration: "none",
-            fontWeight: 800,
-            fontSize: 17,
-            lineHeight: 1,
-          }}
-        >
-          Checkout History
-        </Link>
-        <h1 style={{ fontSize: 34, fontWeight: 900, margin: 0, lineHeight: 1.1 }}>Maintenance Checkout</h1>
-      </div>
-      <div style={{ ...helperTextStyle, fontSize: 18, marginBottom: 14 }}>
-        Creates a ticket and inventory alerts (never blocks; on-hand may go negative).
-      </div>
+    <main className="maintenance-parts-page" style={{ padding: "clamp(12px, 2.5vw, 24px)", maxWidth: 1080, margin: "0 auto", boxSizing: "border-box" }}>
+      <style>{`
+        .maintenance-parts-page form, .maintenance-parts-page form > label, .maintenance-parts-page form > div { min-width: 0; }
+        .maintenance-parts-page :is(input,select,textarea,button,a,summary):focus-visible { outline: 2px solid currentColor !important; outline-offset: 2px; }
+        .maintenance-parts-page .maintenance-parts-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .maintenance-parts-page .maintenance-parts-links a { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--foreground); text-decoration: none; font-weight: 800; padding: 8px 12px; }
+        .maintenance-parts-page :is(form,details) { scroll-margin-top: 1rem; }
+        @media (max-width: 480px) {
+          .maintenance-parts-page form > :is(button, a) { width: 100% !important; }
+          .maintenance-parts-page form :is(button, summary) { white-space: normal !important; }
+        }
+      `}</style>
+      <header style={{ marginBottom: 16 }}>
+        <h1 style={{ fontSize: "clamp(24px, 4vw, 36px)", fontWeight: 900, margin: 0, lineHeight: 1.2 }}>Parts Checkout</h1>
+        <p style={{ ...helperTextStyle, fontSize: 16, margin: "6px 0 0" }}>
+          Scan or search for a part to check it out. Low stock adds an alert without blocking the checkout.
+        </p>
+        <nav className="maintenance-parts-links" aria-label="Parts checkout options">
+          <a href="#parts-checkout-form">Check out a part</a>
+          <a href="#parts-return">Return a part</a>
+          <Link href="/maintenance/checkout/history">Checkout History</Link>
+          <Link href={maintenanceInventoryPath} prefetch={false}>Current Inventory</Link>
+        </nav>
+      </header>
 
-      <div
-        style={{
-          marginBottom: 18,
-          padding: 18,
-          borderRadius: 18,
-          border: "1px solid rgba(33, 150, 243, 0.35)",
-          background: "rgba(33, 150, 243, 0.08)",
-          color: "var(--foreground)",
-          display: "grid",
-          gap: 6,
-        }}
-      >
-        <div style={{ fontSize: 20, fontWeight: 900 }}>Scanner ready</div>
-        <div style={helperTextStyle}>If the cursor is not inside another box, the Bluetooth scanner will send the scan to Part (Item) automatically.</div>
-        <div style={helperTextStyle}>Large fields and buttons are enabled on this page to make scanning and checkout easier to see.</div>
-      </div>
+      <p style={{ ...helperTextStyle, margin: "0 0 12px", lineHeight: 1.45 }}>
+        <strong>Using a Bluetooth scanner?</strong> Scan with the other fields unfocused to search Part (Item).
+      </p>
 
       {ok ? (
         <div
-          id="checkout-success-message"
+          id="checkout-success-message" role="status"
           style={{
             marginBottom: 12,
             padding: 14,
@@ -432,7 +441,7 @@ export default async function MaintenanceCheckoutPage({
 
       {okReturn ? (
         <div
-          id="checkout-return-success-message"
+          id="checkout-return-success-message" role="status"
           style={{
             marginBottom: 12,
             padding: 14,
@@ -516,10 +525,13 @@ export default async function MaintenanceCheckoutPage({
       ) : null}
 
       <form
+        id="parts-checkout-form"
+        aria-labelledby="parts-checkout-heading"
         method="post"
         action="/api/maintenance/checkout"
         style={sectionCardStyle}
       >
+        <h2 id="parts-checkout-heading" style={{ fontSize: 22, margin: 0 }}>Check out a part</h2>
         <label style={labelStyle}>
           <span style={{ fontWeight: 800, fontSize: 22 }}>Part (Item)</span>
 
@@ -654,7 +666,7 @@ export default async function MaintenanceCheckoutPage({
         </div>
       </form>
 
-      <details style={{ marginTop: 14 }}>
+      <details id="parts-return" style={{ marginTop: 14 }}>
         <summary
           style={{
             cursor: "pointer",
@@ -668,7 +680,7 @@ export default async function MaintenanceCheckoutPage({
             color: "var(--foreground)",
           }}
         >
-          Reverse Checkout (Return to Inventory)
+          Return a part to inventory
         </summary>
 
         <form
@@ -854,7 +866,7 @@ export default async function MaintenanceCheckoutPage({
             }}
             disabled={!perms.allowAll && locations.length === 0}
           >
-            Submit Return (Reverse Checkout)
+            Submit Return
           </button>
 
           <Link
@@ -865,7 +877,7 @@ export default async function MaintenanceCheckoutPage({
           </Link>
         </form>
       </details>
-    </div>
+    </main>
     );
   } catch (e: unknown) {
     if (isRedirectLikeError(e)) throw e;

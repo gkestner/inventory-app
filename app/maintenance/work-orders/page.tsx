@@ -11,6 +11,14 @@ import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import WorkOrderEquipmentSelector from "@/app/components/WorkOrderEquipmentSelector";
 import WorkOrderNotes from "@/app/components/WorkOrderNotes";
 import { NOTES_CONFLICT_MESSAGE, saveWorkOrderFormNotes } from "@/app/lib/work-order-notes";
+import {
+  canKeepOrAssignWorkOrderLocation,
+  parseWorkOrderHistoryAnchor,
+  workOrderHistoryHref,
+  workOrderHistoryOrder,
+  workOrderHistoryPageSize,
+  workOrderHistoryWhere,
+} from "@/app/lib/work-order-history-list";
 import { workOrderCompletionErrorPath, workOrderCompletionMileage, type WorkOrderCompletionRecovery } from "@/app/lib/work-order-completion";
 import {
   type WorkOrderChecklistTx,
@@ -42,7 +50,7 @@ type SessionShape = {
   } | null;
 } | null;
 
-type SearchParams = WorkOrderCompletionRecovery;
+type SearchParams = WorkOrderCompletionRecovery & { olderThan?: string | string[] };
 
 function getCompleteWorkOrderErrorMessage(error: unknown, clearCarryover: boolean): string {
   if (isSchemaOrDbNotReadyError(error)) {
@@ -397,10 +405,17 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     },
   });
 
-  const workOrders = await prisma.workOrder.findMany({
-    where: { createdByUserId: me.id },
-    orderBy: { createdAt: "desc" },
-    take: 25,
+  const anchorId = parseWorkOrderHistoryAnchor(sp.olderThan);
+  const historyAnchor = anchorId
+    ? await prisma.workOrder.findFirst({
+        where: { id: anchorId, createdByUserId: me.id },
+        select: { id: true, createdAt: true },
+      })
+    : null;
+  const workOrderPage = await prisma.workOrder.findMany({
+    where: workOrderHistoryWhere(me.id, historyAnchor),
+    orderBy: workOrderHistoryOrder,
+    take: workOrderHistoryPageSize + 1,
     select: {
       id: true,
       status: true,
@@ -417,6 +432,19 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
       equipmentAreas: { select: { area: true } },
     },
   });
+
+  const workOrders = workOrderPage.slice(0, workOrderHistoryPageSize);
+  const nextHistoryAnchor = workOrderPage.length > workOrderHistoryPageSize
+    ? workOrders.at(-1)?.id
+    : undefined;
+  // Paging through history must not retarget the top-level Pictures shortcut.
+  const latestOrderForPhotos = !inProgress && historyAnchor
+    ? await prisma.workOrder.findFirst({
+        where: { createdByUserId: me.id },
+        orderBy: workOrderHistoryOrder,
+        select: { id: true },
+      })
+    : null;
 
   const workOrderIds = Array.from(new Set([...(inProgress ? [inProgress.id] : []), ...workOrders.map((wo) => wo.id)]));
   const [equipmentCategories, checklistItems, checklistSelections] = await Promise.all([
@@ -525,7 +553,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
     textDecoration: "none",
   };
 
-  const photoTargetId = inProgress?.id ?? workOrders[0]?.id ?? null;
+  const photoTargetId = inProgress?.id ?? (historyAnchor ? latestOrderForPhotos?.id : workOrders[0]?.id) ?? null;
   const suggestedStartingMileage = me.nextWorkOrderStartingMileage;
   const isFirstWorkOrderOfDay = suggestedStartingMileage === null;
 
@@ -678,20 +706,30 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
 
     requireNotesWhenOtherAreaSelected(areas, notes);
 
-    const allowedLocationIds = new Set<string>(allowedLocations.map((l) => l.id));
-    if (!allowedLocationIds.has(locationId)) {
-      throw new Error("Invalid location selection.");
+    // Reload assignments at submit time. Keeping the work order's saved location
+    // is allowed even if the technician is no longer assigned there.
+    const currentAssignments = await findWorkOrdersMe(email);
+    if (!currentAssignments?.active || currentAssignments.id !== me.id) redirect("/login");
+    const allowedLocationIds = new Set<string>();
+    if (currentAssignments.location?.active && currentAssignments.location.receiptEnabled) {
+      allowedLocationIds.add(currentAssignments.location.id);
+    }
+    for (const entry of currentAssignments.allowedLocations) {
+      if (entry.location?.active && entry.location.receiptEnabled) allowedLocationIds.add(entry.location.id);
     }
 
     await prisma.$transaction(async (tx) => {
       const wo = await tx.workOrder.findUnique({
         where: { id },
-        select: { id: true, createdByUserId: true, status: true, endTime: true },
+        select: { id: true, createdByUserId: true, status: true, endTime: true, locationId: true },
       });
 
       if (!wo || wo.createdByUserId !== me.id) throw new Error("Work order not found.");
       if (wo.status !== "DRAFT" && wo.status !== "SUBMITTED") {
         throw new Error("Only IN PROGRESS or PENDING work orders can be edited here.");
+      }
+      if (!canKeepOrAssignWorkOrderLocation(wo.locationId, locationId, allowedLocationIds)) {
+        throw new Error("Invalid location selection.");
       }
 
       // Keep pending work orders complete.
@@ -738,16 +776,46 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
 
     revalidatePath("/work-orders");
     revalidatePath("/maintenance/work-orders");
-    redirect(CANONICAL_RETURN);
+    redirect(historyAnchor ? workOrderHistoryHref(historyAnchor.id) : CANONICAL_RETURN);
   }
 
   const inProgressChecked = new Set<string>(inProgress?.equipmentAreas?.map((x) => String(x.area)) ?? []);
 
   return (
-    <main>
-      <div style={shell}>
+    <main className="maintenance-work-page">
+      <style>{`
+        .maintenance-work-page .maintenance-work-shell { padding: clamp(10px, 2.5vw, 22px) !important; }
+        .maintenance-work-page .maintenance-work-shell > div { min-width: 0; box-sizing: border-box; }
+        .maintenance-work-page .maintenance-work-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .maintenance-work-page .maintenance-work-fields input,
+        .maintenance-work-page .maintenance-work-fields select,
+        .maintenance-work-page form textarea,
+        .maintenance-work-page form label > select { max-width: 100%; min-width: 0; width: 100%; }
+        .maintenance-work-page form button { max-width: 100%; min-height: 44px; white-space: normal !important; }
+        .maintenance-work-page :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid currentColor !important; outline-offset: 2px; }
+        .maintenance-work-page .maintenance-work-history summary { min-height: 44px; padding: 11px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; }
+        .maintenance-work-page .maintenance-work-history .maintenance-work-detail { min-height: 44px; }
+        @media (max-width: 860px) {
+          .maintenance-work-page .maintenance-work-history :is(table, tbody) { display: grid; }
+          .maintenance-work-page .maintenance-work-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+          .maintenance-work-page .maintenance-work-history tbody { gap: 12px; }
+          .maintenance-work-page .maintenance-work-history tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+          .maintenance-work-page .maintenance-work-history tbody td { display: block; min-width: 0; padding: 10px 12px !important; width: auto !important; max-width: none !important; text-align: start !important; overflow-wrap: anywhere; border-bottom: 0 !important; }
+          .maintenance-work-page .maintenance-work-history td[data-field]::before { display: block; font-size: 13px; font-weight: 800; margin-bottom: 4px; color: var(--muted); content: attr(data-field); }
+          .maintenance-work-page .maintenance-work-history td:is([data-field="Time"],[data-field="Equipment"],[data-field="Actions"],[colspan]) { grid-column: 1 / -1; }
+          .maintenance-work-page .maintenance-work-history td[data-field="Actions"] { border-top: 1px solid var(--border); }
+          .maintenance-work-page .maintenance-work-history td[data-field="Actions"]::before { display: none; }
+        }
+        @media (max-width: 560px) {
+          .maintenance-work-page .maintenance-work-fields { grid-template-columns: minmax(0, 1fr); }
+          .maintenance-work-page .maintenance-work-actions { display: grid !important; grid-template-columns: minmax(0, 1fr); width: 100%; }
+          .maintenance-work-page .maintenance-work-actions button { width: 100% !important; }
+        }
+      `}</style>
+      <div className="maintenance-work-shell" style={shell}>
         <div style={pageWidth}>
-          <h1 style={{ fontSize: 30, fontWeight: 900, margin: 0 }}>Maintenance: Work Orders</h1>
+          <h1 style={{ fontSize: "clamp(24px, 4vw, 34px)", fontWeight: 900, margin: 0 }}>Work Orders</h1>
+          <p style={{ margin: "8px 0 0", lineHeight: 1.45 }}>Start or finish your current job, or <a href="#work-order-history">view your work order history</a>.</p>
           <div style={{ marginTop: 8, fontSize: 13, opacity: 0.75 }}>
             Times displayed in <b>{TZ}</b>.
           </div>
@@ -771,7 +839,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
           ) : null}
 
           {err ? (
-            <div style={{ marginTop: 10, padding: 10, border: "1px solid rgba(220,60,60,0.35)", borderRadius: 10 }}>
+            <div role="alert" style={{ marginTop: 10, padding: 10, border: "1px solid rgba(220,60,60,0.35)", borderRadius: 10 }}>
               {err}
             </div>
           ) : null}
@@ -804,7 +872,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                 </div>
               ) : (
                 <form action={startWorkOrderAction} style={{ display: "grid", gap: 12 }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div className="maintenance-work-fields">
                     <label style={label}>
                       Location
                       <select name="locationId" defaultValue={allowedLocations[0]?.id ?? ""} style={input} required>
@@ -872,7 +940,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                 <form action={endWorkOrderAction} style={{ display: "grid", gap: 12 }}>
                   <input type="hidden" name="id" value={inProgress.id} />
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div className="maintenance-work-fields">
                     <label style={label}>
                       Starting Mileage
                       <input type="number" value={inProgress.startingMileage ?? ""} readOnly style={{ ...input, opacity: 0.85 }} />
@@ -917,7 +985,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                     helperText="Detailed checklist selections are saved with the work order only when the parent equipment area is checked."
                   />
 
-                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                  <div className="maintenance-work-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                     <button type="submit" style={{ ...btnEndTime, width: 340 }}>
                       End Work Order
                     </button>
@@ -947,15 +1015,20 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
         </div>
 
         {/* LIST */}
-        <div style={{ ...card, ...pageWidth, marginTop: 14 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 900, margin: 0 }}>My Recent Work Orders</h2>
+        <div id="work-order-history" className="maintenance-work-history" style={{ ...card, ...pageWidth, marginTop: 14 }}>
+          <h2 style={{ fontSize: 18, fontWeight: 900, margin: 0 }}>My Work Order History</h2>
+          <p style={{ margin: "8px 0 0", fontSize: 15 }}>
+            {historyAnchor ? "Older work orders" : "Newest work orders first"}
+          </p>
 
           <div style={{ overflowX: "auto", marginTop: 12 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
-              <thead>
-                <tr>
+            <table aria-label="My work order records" role="table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
+              <thead role="rowgroup">
+                <tr role="row">
                   {["Created", "Status", "Location", "Start/End", "Mileage", "Areas", "Actions"].map((h) => (
                     <th
+                      role="columnheader"
+                      scope="col"
                       key={h}
                       style={{
                         textAlign: h === "Actions" ? "right" : "left",
@@ -972,7 +1045,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                 </tr>
               </thead>
 
-              <tbody>
+              <tbody role="rowgroup">
                 {workOrders.map((wo) => {
                   const areasText = wo.equipmentAreas?.length
                     ? wo.equipmentAreas.map((a) => formatAreaLabelWithLegacy(a.area as EquipmentAreaDb)).join(", ")
@@ -989,37 +1062,37 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                   const checked = new Set<string>((wo.equipmentAreas ?? []).map((x) => String(x.area)));
 
                   return (
-                    <tr key={wo.id}>
-                      <td style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
+                    <tr key={wo.id} role="row">
+                      <td role="cell" data-field="Work order" style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
                         <div style={{ fontWeight: 900 }}>{fmtLocal(wo.createdAt)}</div>
                         <div style={{ fontSize: 13, opacity: 0.85 }}>id: {wo.id}</div>
                         {wo.workOrderNumber ? <div style={{ fontSize: 13, opacity: 0.85 }}>WO#: {wo.workOrderNumber}</div> : null}
                       </td>
 
-                      <td style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
+                      <td role="cell" data-field="Status" style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
                         <span style={{ fontWeight: 900 }}>{statusLabel(wo.status as WorkOrderStatus)}</span>
                       </td>
 
-                      <td style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
+                      <td role="cell" data-field="Location" style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
                         {wo.location?.name ?? "—"}
                       </td>
 
-                      <td style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
+                      <td role="cell" data-field="Time" style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
                         {fmtLocal(wo.startTime)} → {fmtLocal(wo.endTime)}
                       </td>
 
-                      <td style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
+                      <td role="cell" data-field="Mileage" style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)" }}>
                         <span style={{ fontWeight: 900 }}>{wo.startingMileage ?? "—"}</span> →{" "}
                         <span style={{ fontWeight: 900 }}>{wo.endingMileage ?? "—"}</span>
                       </td>
 
-                      <td style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)", maxWidth: 560 }}>
+                      <td role="cell" data-field="Equipment" style={{ padding: "12px 10px", borderBottom: "1px solid rgba(128,128,128,0.18)", maxWidth: 560 }}>
                         {areasText}
                         {checklistText ? <div style={{ fontSize: 12, opacity: 0.82, marginTop: 4 }}>{checklistText}</div> : null}
                         {hasLegacy ? <div style={{ fontSize: 13, opacity: 0.85 }}>(contains legacy values)</div> : null}
                       </td>
 
-                      <td
+                      <td role="cell" data-field="Actions"
                         style={{
                           padding: "12px 10px",
                           borderBottom: "1px solid rgba(128,128,128,0.18)",
@@ -1029,8 +1102,8 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                         }}
                       >
                         <div style={{ marginBottom: 8 }}>
-                          <a href={`/maintenance/work-orders/${wo.id}`} style={{ ...btnPictures, height: 36, padding: "0 12px", fontSize: 13 }}>
-                            Pictures
+                          <a className="maintenance-work-detail" href={`/maintenance/work-orders/${wo.id}`} style={{ ...btnPictures, padding: "0 12px", fontSize: 14 }}>
+                            Details and pictures
                           </a>
                         </div>
 
@@ -1045,6 +1118,9 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                                 <label style={label}>
                                   Location
                                   <select name="locationId" defaultValue={wo.locationId} style={input}>
+                                    {!seen.has(wo.locationId) ? (
+                                      <option value={wo.locationId}>{wo.location?.name ?? "Saved location"} (keep current)</option>
+                                    ) : null}
                                     {allowedLocations.map((l) => (
                                       <option key={`${wo.id}-loc-${l.id}`} value={l.id}>
                                         {l.name}
@@ -1054,7 +1130,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                                   </select>
                                 </label>
 
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                                <div className="maintenance-work-fields">
                                   <label style={label}>
                                     Start Time
                                     <input
@@ -1077,7 +1153,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                                   </label>
                                 </div>
 
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                                <div className="maintenance-work-fields">
                                 <label style={label}>
                                   Starting Mileage (optional)
                                   <input
@@ -1143,15 +1219,22 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                 })}
 
                 {workOrders.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ padding: 14, opacity: 0.85 }}>
-                      No work orders yet.
+                  <tr role="row">
+                    <td role="cell" colSpan={7} style={{ padding: 14, opacity: 0.85 }}>
+                      {historyAnchor ? "There are no older work orders." : "No work orders yet."}
                     </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
           </div>
+
+          {historyAnchor || nextHistoryAnchor ? (
+            <nav aria-label="Work order history pages" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+              {historyAnchor ? <a style={{ ...btn, textDecoration: "none" }} href={workOrderHistoryHref()}>Newest work orders</a> : null}
+              {nextHistoryAnchor ? <a style={{ ...btn, textDecoration: "none" }} href={workOrderHistoryHref(nextHistoryAnchor)}>Older work orders</a> : null}
+            </nav>
+          ) : null}
 
           <div style={{ marginTop: 12, fontSize: 14, opacity: 0.85 }}>
             You can edit your own IN PROGRESS and PENDING work orders from this list, including location, times,

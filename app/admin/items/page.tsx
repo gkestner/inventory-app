@@ -616,7 +616,7 @@ export default async function AdminItemsPage({
     compareMinQty: recommendationMap.get(r.id)?.compareMinQty ?? true,
   }));
 
-  const shell: CSSProperties = { padding: 16 };
+  const shell: CSSProperties = { padding: "clamp(8px, 2.4vw, 20px)" };
 
   const card: CSSProperties = {
     border: "1px solid rgba(128,128,128,0.25)",
@@ -635,10 +635,11 @@ export default async function AdminItemsPage({
     border: "1px solid rgba(128,128,128,0.25)",
     background: "var(--background)",
     color: "var(--foreground)",
-    outline: "none",
+    minHeight: 44,
+    fontSize: 16,
   };
 
-  const label: CSSProperties = { display: "grid", gap: 6, minWidth: 0, fontSize: 12, fontWeight: 800, opacity: 0.95 };
+  const label: CSSProperties = { display: "grid", gap: 6, minWidth: 0, fontSize: 14, fontWeight: 800, opacity: 0.95 };
 
   const btn: CSSProperties = {
     padding: "10px 14px",
@@ -648,8 +649,9 @@ export default async function AdminItemsPage({
     color: "var(--foreground)",
     fontWeight: 900,
     cursor: "pointer",
-    lineHeight: 1,
-    whiteSpace: "nowrap",
+    minHeight: 48,
+    fontSize: 15,
+    lineHeight: 1.25,
   };
 
   const btnPrimary: CSSProperties = {
@@ -659,15 +661,19 @@ export default async function AdminItemsPage({
   };
 
   return (
-    <div style={shell}>
-      <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 12 }}>
-        <h1 style={{ margin: 0 }}>Admin: Items</h1>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 10 }}>
-          <Link href="/admin/items" style={{ textDecoration: "none" }}>
-            Items
-          </Link>
-        </div>
-      </div>
+    <main className="office-items" style={shell}>
+      <style>{`
+        .office-items .item-create-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)) !important; }
+        @media (max-width: 600px) {
+          .office-items .item-filter { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); }
+          .office-items .item-filter-buttons { grid-column: 1 / -1; margin-left: 0 !important; flex-wrap: wrap; }
+        }
+      `}</style>
+      <header style={{ ...card, display: "grid", gap: 6, marginBottom: 12, background: "var(--surface)" }}>
+        <h1 style={{ margin: 0, fontSize: "clamp(24px, 3.8vw, 32px)" }}>Items</h1>
+        <p style={{ margin: 0, color: "var(--muted)" }}>Find a part by name or number. Use filters for active and archived items.</p>
+        <a href="#item-results" style={{ ...btn, display: "inline-flex", alignItems: "center", width: "fit-content" }}>Go to item search</a>
+      </header>
 
       {errMsg ? (
         <div
@@ -683,7 +689,8 @@ export default async function AdminItemsPage({
         </div>
       ) : null}
 
-      <form
+      <form className="item-filter"
+        aria-label="Item filters"
         method="GET"
         style={{
           ...card,
@@ -696,7 +703,7 @@ export default async function AdminItemsPage({
       >
         <input type="hidden" name="q" value={qRaw} />
         <label style={label}>
-          Active
+          Item status
           <select name="active" defaultValue={activeFilter === null ? "all" : String(activeFilter)} style={field}>
             <option value="all">All</option>
             <option value="true">Active</option>
@@ -723,7 +730,7 @@ export default async function AdminItemsPage({
         </label>
 
         <label style={label}>
-          Dir
+          Sort direction
           <select name="dir" defaultValue={dir} style={field}>
             <option value="desc">Desc</option>
             <option value="asc">Asc</option>
@@ -741,7 +748,7 @@ export default async function AdminItemsPage({
         </label>
 
         <label style={label}>
-          Per Page
+          Items per page
           <select name="perPage" defaultValue={String(perPage)} style={field}>
             <option value="10">10</option>
             <option value="25">25</option>
@@ -751,7 +758,7 @@ export default async function AdminItemsPage({
           </select>
         </label>
 
-        <div style={{ display: "flex", gap: 10, alignItems: "end", marginLeft: "auto" }}>
+        <div className="item-filter-buttons" style={{ display: "flex", gap: 10, alignItems: "end", marginLeft: "auto" }}>
           <button type="submit" style={btnPrimary}>
             Apply Filters
           </button>
@@ -786,7 +793,7 @@ export default async function AdminItemsPage({
 
         <div style={{ ...card, marginTop: 10 }}>
           <form action={createItemAction} style={{ display: "grid", gap: 12 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
+            <div className="item-create-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
               <label style={label}>
                 Name (required)
                 <input name="name" placeholder="COOL CURTAIN 60ft Roll" required style={field} />
@@ -800,7 +807,7 @@ export default async function AdminItemsPage({
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
+            <div className="item-create-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
               <label style={label}>
                 Loc (SKU middle)
                 <input name="maintLoc" placeholder="03 or Vault" required style={field} />
@@ -821,7 +828,7 @@ export default async function AdminItemsPage({
               SKU is generated automatically as <code>LLSSBB - KEY</code> (or <code>VTSSBB - KEY</code> for Vault).
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
+            <div className="item-create-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
               <label style={label}>
                 Part #
                 <input name="partNumber" placeholder="WR066" style={field} />
@@ -836,7 +843,7 @@ export default async function AdminItemsPage({
               </label>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
+            <div className="item-create-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
               <label style={label}>
                 Category
                 <input name="category" placeholder="OVEN" style={field} />
@@ -848,7 +855,7 @@ export default async function AdminItemsPage({
               </label>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
+            <div className="item-create-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
               <label style={label}>
                 Order From
                 <input name="orderFrom" placeholder="CCI Industries" style={field} />
@@ -865,7 +872,7 @@ export default async function AdminItemsPage({
               <input name="description" placeholder="Optional description…" style={field} />
             </label>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
+            <div className="item-create-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)", gap: 12 }}>
               <label style={label}>
                 Cost
                 <input name="cost" placeholder="0.00" inputMode="decimal" style={field} />
@@ -912,6 +919,7 @@ export default async function AdminItemsPage({
         </div>
       )}
 
+      <section id="item-results" aria-label="Search item catalog" tabIndex={-1}>
       <ItemsTableClient
         initialItems={initialItems}
         createdSku={createdSku}
@@ -922,6 +930,7 @@ export default async function AdminItemsPage({
         vendorFormulas={vendorFormulas}
         canEdit={canEditItems}
       />
-    </div>
+      </section>
+    </main>
   );
 }

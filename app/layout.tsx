@@ -61,24 +61,7 @@ function AppVersionBadge() {
     <div
       aria-label={`Application version ${label}`}
       title={commitSha || "Local development build"}
-      style={{
-        position: "fixed",
-        right: "calc(8px + env(safe-area-inset-right))",
-        bottom: "calc(8px + env(safe-area-inset-bottom))",
-        zIndex: 100,
-        border: "1px solid rgba(128,128,128,0.28)",
-        borderRadius: 999,
-        background: "color-mix(in srgb, var(--background) 88%, transparent)",
-        color: "var(--foreground)",
-        padding: "4px 8px",
-        fontFamily: "var(--font-jetbrains-mono), monospace",
-        fontSize: 10,
-        fontWeight: 800,
-        lineHeight: 1,
-        opacity: 0.72,
-        pointerEvents: "none",
-        boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
-      }}
+      className="app-version-badge"
     >
       {label}
     </div>
@@ -122,7 +105,8 @@ export default async function RootLayout({
     return (
       <html lang="en">
         <body className={`${soraSans.variable} ${jetbrainsMono.variable} app-body antialiased`}>
-          {children}
+          <a className="app-skip-link" href="#app-main-content">Skip to page content</a>
+          <div id="app-main-content" className="app-content-shell" tabIndex={-1}>{children}</div>
           <AppVersionBadge />
         </body>
       </html>
@@ -346,13 +330,13 @@ export default async function RootLayout({
           }}
         />
 
+        <a className="app-skip-link" href="#app-main-content">Skip to page content</a>
+
         {/* Admin-only preview controls (single source of truth; do NOT duplicate in AdminNav/UserNav) */}
         {canUsePreview ? (
           <div
             className="app-preview-controls"
             style={{
-              position: "sticky",
-              top: 0,
               zIndex: 60,
               borderBottom: border,
               background: bg,
@@ -383,7 +367,7 @@ export default async function RootLayout({
               Demo Mode: {demoMode ? "ON (writes blocked)" : "OFF"}
             </div>
 
-            <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap" }}>
+            <div className="app-preview-actions">
               <form action={setDemoModeAction}>
                 <input type="hidden" name="demoMode" value={demoMode ? "off" : "on"} />
                 <button
@@ -469,8 +453,6 @@ export default async function RootLayout({
         {demoMode ? (
           <div
             style={{
-              position: "sticky",
-              top: canUsePreview ? 50 : 0,
               zIndex: 55,
               borderBottom: border,
               background: "rgba(251,191,36,0.22)",
@@ -490,7 +472,7 @@ export default async function RootLayout({
         <PwaRegisterClient />
         <NotificationSoundClient />
 
-        <div className="app-content-shell">{children}</div>
+        <div id="app-main-content" className="app-content-shell" tabIndex={-1}>{children}</div>
         <AppVersionBadge />
       </body>
     </html>

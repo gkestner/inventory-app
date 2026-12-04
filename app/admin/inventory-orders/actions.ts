@@ -14,6 +14,7 @@ import { authOptions } from "@/app/lib/auth";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import { ensureSupplierForName, findSupplierByNormalizedKey, normalizeSupplierKey } from "@/app/lib/suppliers";
 import { createNotificationForUsers } from "@/app/lib/workflow-foundations";
+import { lockInventoryOrderItem, parseReceivedQuantity } from "@/app/lib/inventory-receiving";
 import {
   getLiveOrderNotificationStageLabel,
   getLiveOrderWaitersForOrder,
@@ -76,8 +77,9 @@ function safeReturnToPathFromReferer(referer: string | null): string {
   }
 }
 
-function withQuery(basePath: string, next: Record<string, string | undefined>) {
+function withQuery(basePath: string, next: Record<string, string | undefined>, clear: string[] = []) {
   const u = new URL(basePath, "http://local");
+  for (const key of clear) u.searchParams.delete(key);
   for (const [k, v] of Object.entries(next)) {
     if (!v) continue;
     u.searchParams.set(k, v);
@@ -790,6 +792,7 @@ export async function cancelOrderAction(formData: FormData) {
     let touchedItemId: string | null = null;
 
     await prisma.$transaction(async (tx) => {
+      if (!await lockInventoryOrderItem(tx, id)) throw new Error("Order not found");
       const existing = await tx.inventoryOrder.findUnique({
         where: { id },
         select: {
@@ -897,6 +900,7 @@ export async function saveOrderDetailsAction(formData: FormData) {
     await prisma.$transaction(async (tx) => {
       const canonicalSupplierName = await ensureCanonicalSupplier(tx, supplierName);
 
+      if (!await lockInventoryOrderItem(tx, id)) throw new Error("Order not found");
       const existing = await tx.inventoryOrder.findUnique({
         where: { id },
         select: {
@@ -1036,6 +1040,7 @@ export async function markArrivedAction(formData: FormData) {
     if (!id) throw new Error("Missing order id");
 
     const notification = await prisma.$transaction(async (tx) => {
+      if (!await lockInventoryOrderItem(tx, id)) throw new Error("Order not found");
       const existing = await tx.inventoryOrder.findUnique({
         where: { id },
         select: { id: true, status: true, itemId: true, note: true, item: { select: { sku: true, name: true } } },
@@ -1110,11 +1115,12 @@ export async function addToInventoryAction(formData: FormData) {
 
     const id = String(formData.get("id") ?? "").trim();
     if (!id) throw new Error("Missing order id");
-    const requestedReceivedQty = parseOptionalInt(formData.get("receivedQty"));
+    const requestedReceivedQty = parseReceivedQuantity(formData.get("receivedQty"));
 
     let touchedItemId: string | null = null;
 
     const notification = await prisma.$transaction(async (tx) => {
+      if (!await lockInventoryOrderItem(tx, id)) throw new Error("Order not found");
       const existing = await tx.inventoryOrder.findUnique({
         where: { id },
         select: {
@@ -1146,7 +1152,7 @@ export async function addToInventoryAction(formData: FormData) {
       }
 
       const receivedQty = requestedReceivedQty ?? existing.quantity;
-      if (!Number.isFinite(receivedQty) || receivedQty <= 0) throw new Error("Invalid received quantity.");
+      if (!Number.isSafeInteger(receivedQty) || receivedQty <= 0) throw new Error("Invalid received quantity.");
       if (receivedQty > existing.quantity) {
         throw new Error(`Received quantity (${receivedQty}) cannot be greater than order qty (${existing.quantity}).`);
       }
@@ -1230,16 +1236,18 @@ export async function addToInventoryAction(formData: FormData) {
         remainingOrderId = remainingOrder.id;
       }
 
-      await tx.item.update({
-        where: { id: existing.itemId },
+      const stocked = await tx.item.updateMany({
+        where: { id: existing.itemId, orderedQty: { gte: receivedQty } },
         data: {
           orderedQty: { decrement: receivedQty },
           onHandQty: { increment: receivedQty },
         },
       });
 
-      await tx.inventoryOrder.update({
-        where: { id },
+      if (stocked.count !== 1) throw new Error("Available ordered quantity changed. Refresh and try again.");
+
+      const received = await tx.inventoryOrder.updateMany({
+        where: { id, status: "ARRIVED" },
         data: {
           quantity: receivedQty,
           status: "ADDED_TO_INVENTORY",
@@ -1250,7 +1258,9 @@ export async function addToInventoryAction(formData: FormData) {
         },
       });
 
-      for (const waiter of waiters) {
+      if (received.count !== 1) throw new Error("Order status changed. Refresh and try again.");
+
+      for (const waiter of [...waiters].sort((a, b) => a.id.localeCompare(b.id))) {
         await tx.user.update({
           where: { id: waiter.id },
           data: {
@@ -1288,16 +1298,25 @@ export async function addToInventoryAction(formData: FormData) {
       };
     });
 
+    let notificationFailed = false;
     if (notification) {
-      await createNotificationForUsers({
-        userIds: notification.userIds,
-        title: notification.title,
-        body: notification.body,
-        href: notification.href,
-        type: "SYSTEM",
-      });
+      try {
+        await createNotificationForUsers({
+          userIds: notification.userIds,
+          title: notification.title,
+          body: notification.body,
+          href: notification.href,
+          type: "SYSTEM",
+        });
+      } catch (error) {
+        // Stock and order have already committed. Do not report a failed receipt
+        // or invite a retry when only the after-commit notification failed.
+        notificationFailed = true;
+        console.error("Inventory receipt notification failed", error);
+      }
     }
 
+    revalidatePath("/admin/inventory-receiving");
     revalidatePath("/admin/inventory-orders");
     revalidatePath("/admin/items");
     revalidateTouchedItemPaths(touchedItemId);
@@ -1306,13 +1325,13 @@ export async function addToInventoryAction(formData: FormData) {
 
     const h = await headers();
     const back = safeReturnToPathFromReferer(h.get("referer"));
-    redirect(withQuery(back, { ok: "1" }));
+    redirect(withQuery(back, { ok: "1", notifyFailed: notificationFailed ? "1" : undefined }, ["error", "notifyFailed"]));
   } catch (e) {
     if (isRedirectLikeError(e)) throw e;
     const msg = e instanceof Error ? e.message : "Failed to add to inventory.";
     const h = await headers();
     const back = safeReturnToPathFromReferer(h.get("referer"));
-    redirect(withQuery(back, { error: msg }));
+    redirect(withQuery(back, { error: msg }, ["ok", "notifyFailed"]));
   }
 }
 
@@ -1330,6 +1349,7 @@ export async function deleteOrderAction(formData: FormData) {
     let touchedItemId: string | null = null;
 
     await prisma.$transaction(async (tx) => {
+      if (!await lockInventoryOrderItem(tx, id)) return;
       const existing = await tx.inventoryOrder.findUnique({
         where: { id },
         select: { id: true, status: true, itemId: true, quantity: true, item: { select: { sku: true } } },

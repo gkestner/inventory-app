@@ -7,6 +7,7 @@ import { Role, Permission } from "@prisma/client";
 
 import { authOptions } from "@/app/lib/auth";
 import { loadUserPermissions, hasAnyPermission, type LoadedPermissions } from "@/app/lib/permissions";
+import ResponsiveSidebar from "@/app/components/ResponsiveSidebar";
 import SignOutButton from "@/app/components/SignOutButton";
 import AdminSidebar, { type AdminSidebarCatalogItem } from "@/app/admin/components/AdminSidebar";
 import { prisma } from "@/app/lib/prisma";
@@ -194,16 +195,17 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     border: "1px solid var(--border)",
     borderRadius: 14,
     boxShadow: "var(--shadow)",
-    overflow: "hidden",
+    overflow: "clip",
   };
 
   const contentWrap: CSSProperties = {
-    padding: 16,
+    padding: "clamp(4px, 1.2vw, 16px)",
   };
 
   const topBar: CSSProperties = {
     display: "flex",
-    justifyContent: "flex-end",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 10,
     padding: "12px 16px",
@@ -212,16 +214,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     position: "sticky",
     top: 0,
     zIndex: 10,
-  };
-
-  const topLogoutBtn: CSSProperties = {
-    padding: "8px 12px",
-    borderRadius: 10,
-    border: "1px solid var(--border)",
-    background: "linear-gradient(160deg, var(--brand-2) 0%, var(--brand) 100%)",
-    color: "var(--brand-contrast)",
-    fontWeight: 900,
-    cursor: "pointer",
   };
 
   const userId = (session.user as unknown as { id?: string | null } | null)?.id?.trim() || "";
@@ -334,47 +326,26 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   return (
     <div className="admin-layout-grid" style={wrap}>
-      <style>{`
-        @media (max-width: 1080px) {
-          .admin-layout-grid {
-            grid-template-columns: 1fr !important;
-            gap: 10px !important;
-            padding: 10px !important;
-          }
-          .admin-layout-grid aside {
-            position: static !important;
-          }
-        }
-      `}</style>
-
       <aside className="admin-layout-sidebar" style={sidebar}>
-        <AdminSidebar
-          email={email}
-          roleLabel={roleLabel}
-          availableItems={availableSidebarItems}
-          defaultItems={defaultSidebarItems}
-          initialItems={initialSidebarItems}
-        />
+        <ResponsiveSidebar>
+          <AdminSidebar
+            email={email}
+            roleLabel={roleLabel}
+            availableItems={availableSidebarItems}
+            defaultItems={defaultSidebarItems}
+            initialItems={initialSidebarItems}
+          />
+        </ResponsiveSidebar>
       </aside>
 
       <section className="admin-layout-main" style={main}>
         {/* ✅ Visible on every admin page */}
         <div className="admin-layout-topbar" style={topBar}>
-          <Link
-            href="/settings"
-            style={{
-              padding: "8px 12px",
-              borderRadius: 10,
-              border: "1px solid var(--border)",
-              background: "var(--surface)",
-              color: "var(--foreground)",
-              fontWeight: 800,
-              textDecoration: "none",
-            }}
-          >
-            Settings
-          </Link>
-          <SignOutButton label="Logout" callbackUrl="/login" style={topLogoutBtn} />
+          <strong className="admin-workspace-label">Office workspace</strong>
+          <div className="site-nav-actions">
+            <Link href="/settings" className="site-link">Settings</Link>
+            <SignOutButton label="Log out" callbackUrl="/login" className="site-action" />
+          </div>
         </div>
 
         <div className="admin-layout-content" style={contentWrap}>{children}</div>

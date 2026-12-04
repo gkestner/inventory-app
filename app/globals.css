@@ -279,77 +279,374 @@ svg {
   }
 }
 
-/* Shared nav visuals */
+/* Shared navigation and accessibility. No page actions or permission logic live here. */
 .site-nav-shell {
   position: relative;
   z-index: 80;
   isolation: isolate;
   overflow: visible;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--surface);
+}
+
+.site-nav-admin {
+  z-index: 120;
+}
+
+.site-nav-maintenance {
+  background: color-mix(in srgb, var(--brand) 5%, var(--surface));
 }
 
 .site-nav-inner {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
+  padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
   max-width: 1440px;
-  margin: 0 auto;
-  overflow: visible;
+  margin-inline: auto;
 }
 
-.site-brand {
-  font-weight: 800;
-  letter-spacing: 0.2px;
+.site-nav-heading,
+.site-nav-primary,
+.site-nav-overflow,
+.site-nav-links,
+.site-nav-actions,
+.app-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.site-nav-overflow {
+  flex: 1 1 auto;
+}
+
+.site-nav-primary:empty {
+  display: none;
+}
+
+/* These three links already appear in the nested Maintenance toolbar. Keep all other main menu links. */
+body:has(.site-nav-maintenance) > .site-nav-default .site-nav-primary {
+  display: none;
+}
+
+.site-nav-actions,
+.app-preview-actions {
+  margin-inline-start: auto;
+}
+
+.site-nav-links {
+  flex: 1 1 auto;
+}
+
+.site-brand,
+.site-link,
+.site-action,
+.site-nav-trigger,
+.site-nav-item {
+  min-height: 44px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 7px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  text-decoration: none;
-  color: var(--foreground);
-  background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 12%, var(--surface)) 0%, var(--surface) 100%);
-}
-
-.site-link {
-  padding: 7px 11px;
-  border-radius: 10px;
+  border-radius: 9px;
   border: 1px solid var(--border);
   text-decoration: none;
   color: var(--foreground);
   font-weight: 700;
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  font-size: 0.9rem;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+}
+
+.site-brand {
+  font-weight: 800;
+  background: color-mix(in srgb, var(--brand) 13%, var(--surface));
 }
 
 .site-link:hover,
-.site-brand:hover {
+.site-brand:hover,
+.site-nav-trigger:hover,
+.site-nav-item:hover {
+  background: var(--surface-2);
   border-color: color-mix(in srgb, var(--brand) 45%, var(--border));
 }
 
 .site-action {
-  padding: 7px 12px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--brand) 55%, var(--border));
-  background: linear-gradient(160deg, var(--brand-2) 0%, var(--brand) 100%);
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+  background: var(--brand);
   color: var(--brand-contrast);
   font-weight: 800;
   cursor: pointer;
 }
 
-@media (max-width: 960px) {
+.site-nav-group {
+  position: relative;
+  min-width: 0;
+}
+
+.site-nav-group[open] {
+  z-index: 2;
+}
+
+.site-nav-trigger {
+  cursor: pointer;
+  list-style: none;
+}
+
+.site-nav-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.site-nav-trigger::after {
+  content: "";
+  inline-size: 7px;
+  block-size: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin: -2px 2px 1px 3px;
+  flex: none;
+}
+
+.site-nav-group[open] > .site-nav-trigger::after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+
+.site-nav-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: var(--site-menu-shift, 0);
+  min-width: 220px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(54vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.site-nav-item {
+  width: 100%;
+  border-color: transparent;
+}
+
+.site-nav-item[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.site-nav-shell [aria-current="page"],
+.site-nav-group[data-current] > .site-nav-trigger {
+  border-color: color-mix(in srgb, var(--brand) 65%, var(--border));
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+  box-shadow: inset 0 -2px var(--brand);
+}
+
+.site-nav-toggle,
+.admin-sidebar-toggle {
+  display: none;
+}
+
+.app-body :is(a[href], button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .app-body :is(a[href], button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+.app-skip-link {
+  position: absolute;
+  top: 8px;
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 1000;
+  padding: 10px 14px;
+  border: 2px solid var(--brand);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-weight: 800;
+}
+
+.app-skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+
+#app-main-content {
+  scroll-margin-top: 10px;
+  min-width: 0;
+}
+
+.app-version-badge {
+  width: fit-content;
+  margin: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font: 700 0.7rem/1.2 var(--font-jetbrains-mono), monospace;
+}
+
+.admin-workspace-label {
+  font-size: 0.95rem;
+}
+
+.admin-sidebar-disclosure {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-table-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+@media (max-width: 1100px) {
+  .site-nav-inner {
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .site-nav-heading,
+  .site-nav-primary,
+  .site-nav-overflow {
+    flex-basis: 100%;
+  }
+
+  .site-nav-heading {
+    justify-content: space-between;
+  }
+
+  .site-nav-shell[data-enhanced="true"]:has(.site-nav-overflow :is(a[href], summary, button)) .site-nav-toggle {
+    display: inline-flex;
+  }
+
+  .site-nav-shell[data-enhanced="true"][data-expanded="false"] .site-nav-overflow {
+    display: none;
+  }
+
+  .site-nav-overflow {
+    align-items: flex-start;
+    padding-block: 6px 1px;
+    border-top: 1px solid var(--border-2);
+  }
+
+  .site-nav-overflow:not(:has(:is(a[href], summary, button))) {
+    display: none;
+  }
+
+  .site-nav-group[open] {
+    flex-basis: 100%;
+    z-index: auto;
+  }
+
+  .site-nav-menu {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    margin-top: 5px;
+    box-shadow: none;
+  }
+
+  .admin-layout-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+    padding: 10px !important;
+  }
+
+  .admin-layout-sidebar {
+    position: static !important;
+    padding: 8px !important;
+  }
+
+  .admin-sidebar-disclosure[data-enhanced="true"] .admin-sidebar-toggle {
+    display: inline-flex;
+  }
+
+  .admin-sidebar-disclosure[data-enhanced="true"][data-expanded="false"] .admin-sidebar-panel {
+    display: none;
+  }
+
+  .admin-layout-topbar {
+    position: static !important;
+  }
+}
+
+@media (max-width: 640px) {
   main {
     padding: 14px 10px;
   }
 
   .site-nav-inner {
-    padding: 10px;
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
   }
 
-  .site-link,
-  .site-brand,
-  .site-action {
-    font-size: 13px;
+  .site-nav-links {
+    flex-basis: 100%;
+  }
+
+  .site-nav-actions,
+  .app-preview-actions {
+    margin-inline-start: 0;
+  }
+
+  .app-preview-actions button {
+    min-height: 44px;
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .app-content-shell:not(:has(.labels-page)) :where(form) :is(
+    input:not([type="hidden"], [type="radio"], [type="checkbox"], [type="range"], [type="color"]),
+    select,
+    textarea,
+    button[type="submit"]
+  ) {
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  .app-content-shell:not(:has(.labels-page)) :where(form) :is(
+    input:not([type="hidden"], [type="radio"], [type="checkbox"], [type="range"], [type="color"]),
+    select,
+    textarea
+  ) {
+    /* Prevent automatic zoom when editing fields on iOS. */
+    font-size: 16px !important;
+  }
+
+  :is(.app-table-scroll, [style*="overflow-x:auto"], [style*="overflow-x: auto"]) > table:has(> thead > tr > :nth-child(6)) {
+    min-width: 38rem;
+    max-width: none;
+  }
+}
+
+@media print {
+  .app-skip-link,
+  .app-version-badge,
+  .site-nav-toggle,
+  .admin-sidebar-toggle {
+    display: none !important;
   }
 }
 

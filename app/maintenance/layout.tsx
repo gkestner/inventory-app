@@ -1,7 +1,7 @@
 // app/maintenance/layout.tsx
-import type { ReactNode, CSSProperties } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
-import Script from "next/script";
+import SiteNavigation from "@/app/components/SiteNavigation";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { Permission } from "@prisma/client";
@@ -106,189 +106,62 @@ export default async function MaintenanceLayout({ children }: { children: ReactN
   const canQuickCountEditor =
     perms.allowAll || hasAnyPermission(perms, [Permission.EDIT_QUICK_COUNT, Permission.ADMIN_EDIT_ITEMS]);
 
-  const shell: CSSProperties = {
-    color: "var(--foreground)",
-  };
-
-  const inner: CSSProperties = {
-    maxWidth: 1100,
-  };
-
-  const left: CSSProperties = {
-    display: "flex",
-    gap: 10,
-    alignItems: "center",
-    flexWrap: "wrap",
-    minWidth: 0,
-  };
-
-  const pill = (): CSSProperties => ({
-    whiteSpace: "nowrap",
-  });
-
-  const summaryStyle: CSSProperties = {
-    listStyle: "none",
-    padding: "6px 10px",
-    borderRadius: 10,
-    border: "1px solid var(--border)",
-    color: "var(--foreground)",
-    fontWeight: 900,
-    opacity: 0.92,
-    whiteSpace: "nowrap",
-    cursor: "pointer",
-    userSelect: "none",
-  };
-
-  const detailsStyle: CSSProperties = {
-    position: "relative",
-    display: "inline-block",
-  };
-
-  const menuStyle: CSSProperties = {
-    position: "absolute",
-    top: "calc(100% + 8px)",
-    left: 0,
-    zIndex: 3000,
-    minWidth: 240,
-    padding: 8,
-    borderRadius: 12,
-    border: "1px solid var(--border)",
-    background: "var(--background)",
-    color: "var(--foreground)",
-    boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
-  };
-
-  const menuItemStyle: CSSProperties = {
-    display: "block",
-    padding: "8px 10px",
-    borderRadius: 10,
-    textDecoration: "none",
-    color: "var(--foreground)",
-    fontWeight: 800,
-    whiteSpace: "nowrap",
-  };
-
   return (
     <div>
-      <nav className="site-nav-shell" style={shell} data-maintenance-nav-root>
-        <div className="site-nav-inner" style={inner}>
-          <div style={left}>
-            <style>{`
-              details > summary::-webkit-details-marker { display: none; }
-              details[data-maintenance-dropdown][open] { z-index: 4000; }
-            `}</style>
-
-            <Script id="maintenance-nav-dropdown-behavior" strategy="afterInteractive">{`
-(function () {
-  function getRoot() {
-    return document.querySelector('[data-maintenance-nav-root]');
-  }
-
-  function getOpen(root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll('details[data-maintenance-dropdown][open]'));
-  }
-
-  function closeAll(root) {
-    var nodes = getOpen(root);
-    for (var i = 0; i < nodes.length; i++) nodes[i].removeAttribute('open');
-  }
-
-  function bind() {
-    var root = getRoot();
-    if (!root || root.__maintenanceNavBound) return;
-    root.__maintenanceNavBound = true;
-
-    root.addEventListener('toggle', function (e) {
-      var t = e.target;
-      if (!t || t.tagName !== 'DETAILS') return;
-      if (!t.matches('details[data-maintenance-dropdown]')) return;
-      if (!t.hasAttribute('open')) return;
-
-      var opened = getOpen(root);
-      for (var i = 0; i < opened.length; i++) {
-        if (opened[i] !== t) opened[i].removeAttribute('open');
-      }
-    }, true);
-
-    document.addEventListener('click', function (e) {
-      var r = getRoot();
-      if (!r) return;
-      var t = e.target;
-      if (t && t.closest && t.closest('[data-maintenance-nav-root]')) return;
-      closeAll(r);
-    }, false);
-
-    root.addEventListener('click', function (e) {
-      var t = e.target;
-      if (!t || !t.closest) return;
-      var link = t.closest('a[href]');
-      if (!link) return;
-      closeAll(root);
-    }, true);
-
-    document.addEventListener('keydown', function (e) {
-      if (!e || e.key !== 'Escape') return;
-      var r = getRoot();
-      if (!r) return;
-      closeAll(r);
-    }, true);
-  }
-
-  bind();
-  setTimeout(bind, 250);
-})();
-            `}</Script>
-
-            <Link href="/maintenance" className="site-brand" style={pill()}>
-              Maintenance
-            </Link>
-
+      <SiteNavigation
+        label="Maintenance tools"
+        variant="maintenance"
+        brand={<Link href="/maintenance" className="site-brand">Maintenance</Link>}
+        primary={<>
             {canWorkOrders ? (
-              <Link href="/maintenance/work-orders" className="site-link" style={pill()}>
+              <Link href="/maintenance/work-orders" className="site-link">
                 Work Orders
               </Link>
             ) : null}
 
             {canCheckout ? (
-              <Link href="/maintenance/checkout" className="site-link" style={pill()}>
+              <Link href="/maintenance/checkout" className="site-link">
                 Checkout
               </Link>
             ) : null}
 
             {canInventory ? (
-              <Link href={maintenanceInventoryPath} prefetch={false} className="site-link" style={pill()}>
+              <Link href={maintenanceInventoryPath} prefetch={false} className="site-link">
                 Current Inventory
               </Link>
             ) : null}
 
+        </>}
+      >
+        <div className="site-nav-links">
             {canMaintenanceRequests ? (
-              <Link href="/maintenance-requests" className="site-link" style={pill()}>
+              <Link href="/maintenance-requests" className="site-link">
                 Requests
               </Link>
             ) : null}
 
             {canLiveOrders ? (
-              <Link href="/employee/live-orders" className="site-link" style={pill()}>
+              <Link href="/employee/live-orders" className="site-link">
                 Live Orders
               </Link>
             ) : null}
 
             {(canOfficeEntry || canTravelLog || canReceipts) && (
-              <details data-maintenance-dropdown style={detailsStyle}>
-                <summary style={summaryStyle}>Operations</summary>
-                <div style={menuStyle}>
+              <details className="site-nav-group">
+                <summary className="site-nav-trigger">Operations</summary>
+                <div className="site-nav-menu">
                   {canOfficeEntry ? (
-                    <Link href="/maintenance/work-orders/office-entry" style={menuItemStyle}>
+                    <Link href="/maintenance/work-orders/office-entry" className="site-nav-item">
                       Office Entry
                     </Link>
                   ) : null}
                   {canTravelLog ? (
-                    <Link href="/maintenance/travel-log" style={menuItemStyle}>
+                    <Link href="/maintenance/travel-log" className="site-nav-item">
                       Travel Log
                     </Link>
                   ) : null}
                   {canReceipts ? (
-                    <Link href="/maintenance/receipts" style={menuItemStyle}>
+                    <Link href="/maintenance/receipts" className="site-nav-item">
                       Receipts
                     </Link>
                   ) : null}
@@ -297,36 +170,36 @@ export default async function MaintenanceLayout({ children }: { children: ReactN
             )}
 
             {(canPreventativeMaintenance || canEquipmentTracking || canVehicleLog || canTemperatureDashboard || canRoomDiagrams) && (
-              <details data-maintenance-dropdown style={detailsStyle}>
-                <summary style={summaryStyle}>PM List</summary>
-                <div style={menuStyle}>
+              <details className="site-nav-group">
+                <summary className="site-nav-trigger">Maintenance tools</summary>
+                <div className="site-nav-menu">
                   {canRoomDiagrams ? (
-                    <Link href="/maintenance/room-diagrams" style={menuItemStyle}>
+                    <Link href="/maintenance/room-diagrams" className="site-nav-item">
                       Room Diagrams
                     </Link>
                   ) : null}
                   {canQuickCountEditor ? (
-                    <Link href="/maintenance/room-diagrams/quick-count" style={menuItemStyle}>
+                    <Link href="/maintenance/room-diagrams/quick-count" className="site-nav-item">
                       Quick Count Editor
                     </Link>
                   ) : null}
                   {canPreventativeMaintenance ? (
-                    <Link href="/maintenance/preventative-maintenance" style={menuItemStyle}>
+                    <Link href="/maintenance/preventative-maintenance" className="site-nav-item">
                       Preventative Maintenance
                     </Link>
                   ) : null}
                   {canEquipmentTracking ? (
-                    <Link href="/maintenance/equipment-tracking" style={menuItemStyle}>
+                    <Link href="/maintenance/equipment-tracking" className="site-nav-item">
                       Equipment Tracking
                     </Link>
                   ) : null}
                   {canVehicleLog ? (
-                    <Link href="/maintenance/vehicle-log" style={menuItemStyle}>
+                    <Link href="/maintenance/vehicle-log" className="site-nav-item">
                       Vehicle Log
                     </Link>
                   ) : null}
                   {canTemperatureDashboard ? (
-                    <Link href="/maintenance/temperature-dashboard" style={menuItemStyle}>
+                    <Link href="/maintenance/temperature-dashboard" className="site-nav-item">
                       Temperature Dashboard
                     </Link>
                   ) : null}
@@ -335,10 +208,7 @@ export default async function MaintenanceLayout({ children }: { children: ReactN
             )}
           </div>
 
-          {/* right-side items (logout button etc.) can stay where you already render them elsewhere */}
-        </div>
-      </nav>
-
+      </SiteNavigation>
       {children}
     </div>
   );

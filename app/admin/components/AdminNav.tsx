@@ -1,7 +1,6 @@
 // app/admin/components/AdminNav.tsx
 import Link from "next/link";
-import Script from "next/script";
-import type { CSSProperties } from "react";
+import SiteNavigation from "@/app/components/SiteNavigation";
 import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/app/lib/auth";
@@ -49,97 +48,6 @@ export default async function AdminNav() {
     : 0;
   const isAdmin = isAdminByRole || perms.allowAll;
 
-  const shell: CSSProperties = {
-    color: "var(--foreground)",
-    position: "relative",
-    zIndex: 120,
-    overflow: "visible",
-  };
-
-  const inner: CSSProperties = {};
-
-  const left: CSSProperties = {
-    display: "flex",
-    gap: 10,
-    alignItems: "center",
-    flexWrap: "wrap",
-  };
-
-  const brand: CSSProperties = {};
-
-  const summaryStyle: CSSProperties = {
-    listStyle: "none",
-    padding: "6px 10px",
-    borderRadius: 10,
-    border: "1px solid var(--border)",
-    color: "var(--foreground)",
-    fontWeight: 900,
-    opacity: 0.92,
-    whiteSpace: "nowrap",
-    cursor: "pointer",
-    userSelect: "none",
-  };
-
-  const topLinkStyle: CSSProperties = {
-    ...summaryStyle,
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-    textDecoration: "none",
-  };
-
-  const detailsStyle: CSSProperties = {
-    position: "relative",
-    display: "inline-block",
-  };
-
-  const menuStyle: CSSProperties = {
-    position: "absolute",
-    top: "calc(100% + 8px)",
-    left: 0,
-    zIndex: 3000,
-    minWidth: 210,
-    padding: 8,
-    borderRadius: 12,
-    border: "1px solid var(--border)",
-    background: "var(--background)",
-    color: "var(--foreground)",
-    boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
-    pointerEvents: "auto",
-  };
-
-  const menuItemStyle: CSSProperties = {
-    display: "block",
-    padding: "8px 10px",
-    borderRadius: 10,
-    textDecoration: "none",
-    color: "var(--foreground)",
-    fontWeight: 800,
-    opacity: 1,
-    whiteSpace: "nowrap",
-  };
-
-  const menuItemDisabled: CSSProperties = {
-    display: "block",
-    padding: "8px 10px",
-    borderRadius: 10,
-    color: "var(--foreground)",
-    fontWeight: 800,
-    opacity: 0.5,
-    whiteSpace: "nowrap",
-    cursor: "not-allowed",
-  };
-
-  const groupLabel: CSSProperties = {
-    fontSize: 12,
-    opacity: 0.7,
-    fontWeight: 900,
-    marginLeft: 6,
-    marginRight: -2,
-    whiteSpace: "nowrap",
-  };
-
-  // permissions
   const canAdminItems = isAdmin || hasAnyPermission(perms, [
     Permission.ADMIN_VIEW_ITEMS,
     Permission.ADMIN_EDIT_ITEMS,
@@ -247,102 +155,25 @@ export default async function AdminNav() {
   const showAdminTools = canAdminUsers || canAdminSuppliers;
 
   return (
-    <div className="site-nav-shell" style={shell} data-admin-nav-root>
-      {/* Ensure disclosure marker is hidden consistently */}
-      <style>{`
-        details > summary::-webkit-details-marker { display: none; }
-        details[data-admin-dropdown][open] { z-index: 4000; }
-      `}</style>
-
-      <Script id="admin-nav-dropdown-behavior" strategy="afterInteractive">{`
-(function () {
-  function getRoot() {
-    return document.querySelector('[data-admin-nav-root]');
-  }
-
-  function getOpen(root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll('details[data-admin-dropdown][open]'));
-  }
-
-  function closeAll(root) {
-    var nodes = getOpen(root);
-    for (var i = 0; i < nodes.length; i++) nodes[i].removeAttribute('open');
-  }
-
-  function bind() {
-    var root = getRoot();
-    if (!root || root.__adminNavBound) return;
-    root.__adminNavBound = true;
-
-    // Keep only one dropdown open at a time.
-    root.addEventListener('toggle', function (e) {
-      var t = e.target;
-      if (!t || t.tagName !== 'DETAILS') return;
-      if (!t.matches('details[data-admin-dropdown]')) return;
-      if (!t.hasAttribute('open')) return;
-
-      var opened = getOpen(root);
-      for (var i = 0; i < opened.length; i++) {
-        if (opened[i] !== t) opened[i].removeAttribute('open');
-      }
-    }, true);
-
-    // Click outside closes any open dropdown.
-    document.addEventListener('click', function (e) {
-      var r = getRoot();
-      if (!r) return;
-      var t = e.target;
-      if (t && t.closest && t.closest('[data-admin-nav-root]')) return;
-      closeAll(r);
-    }, false);
-
-    // Clicking any nav link should collapse dropdowns before route transition.
-    root.addEventListener('click', function (e) {
-      var t = e.target;
-      if (!t || !t.closest) return;
-      var link = t.closest('a[href]');
-      if (!link) return;
-      closeAll(root);
-    }, true);
-
-    document.addEventListener('keydown', function (e) {
-      if (!e || e.key !== 'Escape') return;
-      var r = getRoot();
-      if (!r) return;
-      closeAll(r);
-    }, true);
-  }
-
-  bind();
-  setTimeout(bind, 250);
-})();
-      `}</Script>
-
-      <div className="site-nav-inner" style={inner}>
-        <div style={left}>
-          <Link href={brandHref} className="site-brand" style={brand}>
-            {brandLabel}
-          </Link>
-
-          <span style={groupLabel}>Admin</span>
-
+    <SiteNavigation label="Office navigation" variant="admin" brand={<Link href={brandHref} className="site-brand">{brandLabel}</Link>}>
+      <div className="site-nav-links">
           {/* Accounting */}
           {showAccounting ? (
-            <details data-admin-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>Accounting</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Accounting</summary>
+              <div className="site-nav-menu">
                 {canAdminInvoices ? (
-                  <Link href="/admin/invoices" style={menuItemStyle}>
+                  <Link href="/admin/invoices" className="site-nav-item">
                     Invoices
                   </Link>
                 ) : null}
                 {canAdminInvoices ? (
-                  <Link href="/admin/invoices/manual-entry" style={menuItemStyle}>
+                  <Link href="/admin/invoices/manual-entry" className="site-nav-item">
                     Manual Invoice Entry
                   </Link>
                 ) : null}
                 {canAdminInvoices ? (
-                  <Link href="/admin/invoices/print-batch" style={menuItemStyle}>
+                  <Link href="/admin/invoices/print-batch" className="site-nav-item">
                     Invoices Batch Print
                   </Link>
                 ) : null}
@@ -352,36 +183,36 @@ export default async function AdminNav() {
 
           {/* Inventory */}
           {showInventory ? (
-            <details data-admin-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>Inventory</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Inventory</summary>
+              <div className="site-nav-menu">
                 {canAdminInventoryAlerts ? (
-                  <Link href="/admin/inventory-alerts" style={menuItemStyle}>
+                  <Link href="/admin/inventory-alerts" className="site-nav-item">
                     Alerts
                   </Link>
                 ) : null}
                 {canAdminItems ? (
-                  <Link href="/admin/price-lookup" style={menuItemStyle}>
+                  <Link href="/admin/price-lookup" className="site-nav-item">
                     AI Price Lookup
                   </Link>
                 ) : null}
                 {canAdminItems ? (
-                  <Link href="/admin/items" style={menuItemStyle}>
+                  <Link href="/admin/items" className="site-nav-item">
                     Items
                   </Link>
                 ) : null}
                 {canAdminOrderHistory ? (
-                  <Link href="/admin/inventory-orders" style={menuItemStyle}>
+                  <Link href="/admin/inventory-orders" className="site-nav-item">
                     Order History
                   </Link>
                 ) : null}
                 {canQuickCountEditor ? (
-                  <Link href="/maintenance/room-diagrams/quick-count" style={menuItemStyle}>
+                  <Link href="/maintenance/room-diagrams/quick-count" className="site-nav-item">
                     Quick Count Editor
                   </Link>
                 ) : null}
                 {canScannerCount ? (
-                  <Link href="/maintenance/scanner-count" style={menuItemStyle}>
+                  <Link href="/maintenance/scanner-count" className="site-nav-item">
                     Scanner Count
                   </Link>
                 ) : null}
@@ -391,38 +222,38 @@ export default async function AdminNav() {
 
           {/* Reports */}
           {canAdminReports ? (
-            <Link href="/admin/reports" style={topLinkStyle}>
+            <Link href="/admin/reports" className="site-link">
               Reports
             </Link>
           ) : null}
 
-          <Link href="/notifications" style={topLinkStyle}>
+          <Link href="/notifications" className="site-link">
             Notifications
             {me?.active ? <NotificationBadge userId={me.id} initialCount={unreadCount} /> : null}
           </Link>
 
           {/* Admin */}
           {showAdmin ? (
-            <details data-admin-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>Admin</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Administration</summary>
+              <div className="site-nav-menu">
                 {canAdminReports ? (
-                  <Link href="/admin/reports/create" style={menuItemStyle}>
+                  <Link href="/admin/reports/create" className="site-nav-item">
                     Create Report
                   </Link>
                 ) : null}
                 {canAdminLocations ? (
-                  <Link href="/admin/locations" style={menuItemStyle}>
+                  <Link href="/admin/locations" className="site-nav-item">
                     Locations
                   </Link>
                 ) : null}
                 {canAdminUsers ? (
-                  <Link href="/admin/users" style={menuItemStyle}>
+                  <Link href="/admin/users" className="site-nav-item">
                     Users
                   </Link>
                 ) : null}
                 {canAdminWorkOrderChecklists ? (
-                  <Link href="/admin/work-orders/checklists" style={menuItemStyle}>
+                  <Link href="/admin/work-orders/checklists" className="site-nav-item">
                     Work Order Checklists
                   </Link>
                 ) : null}
@@ -432,16 +263,16 @@ export default async function AdminNav() {
 
           {/* Operations */}
           {showOperations ? (
-            <details data-admin-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>Operations</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Operations</summary>
+              <div className="site-nav-menu">
                 {canCheckout ? (
-                  <Link href="/maintenance/checkout" style={menuItemStyle}>
+                  <Link href="/maintenance/checkout" className="site-nav-item">
                     Checkout
                   </Link>
                 ) : null}
                 {canRoomDiagrams ? (
-                  <Link href="/maintenance/room-diagrams" style={menuItemStyle}>
+                  <Link href="/maintenance/room-diagrams" className="site-nav-item">
                     Room Diagrams
                   </Link>
                 ) : null}
@@ -451,33 +282,33 @@ export default async function AdminNav() {
 
           {/* Work Orders */}
           {showWorkOrders ? (
-            <details data-admin-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>Work Orders</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Work Orders</summary>
+              <div className="site-nav-menu">
                 {canAdminMaintenanceTickets ? (
-                  <Link href="/admin/maintenance-tickets" style={menuItemStyle}>
+                  <Link href="/admin/maintenance-tickets" className="site-nav-item">
                     Maintenance Tickets (Parts)
                   </Link>
                 ) : null}
                 {canMaintenanceRequests ? (
-                  <Link href="/admin/maintenance-requests" style={menuItemStyle}>
+                  <Link href="/admin/maintenance-requests" className="site-nav-item">
                     Maintenance Requests (Queue)
                   </Link>
                 ) : null}
                 {canAdminTravelLogs ? (
-                  <Link href="/admin/travel-log" style={menuItemStyle}>
+                  <Link href="/admin/travel-log" className="site-nav-item">
                     Travel Logs
                   </Link>
                 ) : (
-                  <span style={menuItemDisabled}>Travel Logs</span>
+                  <span className="site-nav-item" aria-disabled="true">Travel Logs</span>
                 )}
                 {canAdminWorkOrders ? (
-                  <Link href="/admin/work-orders" style={menuItemStyle}>
+                  <Link href="/admin/work-orders" className="site-nav-item">
                     Work Orders
                   </Link>
                 ) : null}
                 {canUserWorkOrders ? (
-                  <Link href="/maintenance/work-orders" style={menuItemStyle}>
+                  <Link href="/maintenance/work-orders" className="site-nav-item">
                     Work Orders (User)
                   </Link>
                 ) : null}
@@ -487,36 +318,36 @@ export default async function AdminNav() {
 
           {/* Facilities */}
           {showFacilities ? (
-            <details data-admin-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>Facilities</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Facilities</summary>
+              <div className="site-nav-menu">
                 {canPreventativeMaintenance ? (
-                  <Link href="/admin/preventative-maintenance/compliance" style={menuItemStyle}>
+                  <Link href="/admin/preventative-maintenance/compliance" className="site-nav-item">
                     Compliance &amp; Testing
                   </Link>
                 ) : null}
                 {canCompanyVehicles ? (
-                  <Link href="/admin/company-vehicles" style={menuItemStyle}>
+                  <Link href="/admin/company-vehicles" className="site-nav-item">
                     Company Vehicles
                   </Link>
                 ) : null}
                 {canEquipmentTracking ? (
-                  <Link href="/admin/equipment-tracking" style={menuItemStyle}>
+                  <Link href="/admin/equipment-tracking" className="site-nav-item">
                     Equipment Tracking
                   </Link>
                 ) : null}
                 {canAdminWorkOrders ? (
-                  <Link href="/admin/work-orders/schedules" style={menuItemStyle}>
+                  <Link href="/admin/work-orders/schedules" className="site-nav-item">
                     PM Scheduler
                   </Link>
                 ) : null}
                 {canPreventativeMaintenance ? (
-                  <Link href="/admin/preventative-maintenance" style={menuItemStyle}>
+                  <Link href="/admin/preventative-maintenance" className="site-nav-item">
                     Preventative Maintenance
                   </Link>
                 ) : null}
                 {canTemperatureDashboard ? (
-                  <Link href="/maintenance/temperature-dashboard" style={menuItemStyle}>
+                  <Link href="/maintenance/temperature-dashboard" className="site-nav-item">
                     Temperature Dashboard
                   </Link>
                 ) : null}
@@ -526,21 +357,21 @@ export default async function AdminNav() {
 
           {/* Tools */}
           {showAdminTools ? (
-            <details data-admin-dropdown style={detailsStyle}>
-              <summary style={summaryStyle}>Tools</summary>
-              <div style={menuStyle}>
+            <details className="site-nav-group">
+              <summary className="site-nav-trigger">Tools</summary>
+              <div className="site-nav-menu">
                 {canAdminUsers ? (
-                  <Link href="/admin/audit" style={menuItemStyle}>
+                  <Link href="/admin/audit" className="site-nav-item">
                     Audit Trail
                   </Link>
                 ) : null}
                 {canAdminUsers ? (
-                  <Link href="/admin/permission-diagnostics" style={menuItemStyle}>
+                  <Link href="/admin/permission-diagnostics" className="site-nav-item">
                     Permission Diagnostics
                   </Link>
                 ) : null}
                 {canAdminSuppliers ? (
-                  <Link href="/admin/suppliers" style={menuItemStyle}>
+                  <Link href="/admin/suppliers" className="site-nav-item">
                     Suppliers
                   </Link>
                 ) : null}
@@ -549,9 +380,6 @@ export default async function AdminNav() {
           ) : null}
         </div>
 
-        {/* ✅ Removed top-right logout here on purpose */}
-        <div />
-      </div>
-    </div>
+    </SiteNavigation>
   );
 }

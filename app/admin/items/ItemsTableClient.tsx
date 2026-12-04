@@ -1346,12 +1346,17 @@ export default function ItemsTableClient({
           style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
         >
           <input
+            type="search"
+            aria-label="Search the item catalog"
             value={qInput}
             onChange={(e) => setQInput(e.target.value)}
             placeholder="Search item #, ID, SKU, part #, name, category, vendor, mfg, order from…"
             style={{
-              width: "min(520px, 100%)",
-              padding: "8px 10px",
+              width: "min(460px, 100%)",
+              minWidth: 0,
+              minHeight: 48,
+              fontSize: 16,
+              padding: "10px 12px",
               borderRadius: 10,
               border: "1px solid var(--border)",
               background: surface,
@@ -1369,7 +1374,7 @@ export default function ItemsTableClient({
               cursor: "pointer",
               fontWeight: 900,
             }}
-            title="Optional: reload page with server-side q param"
+            title="Search the full item catalog"
           >
             {searchSyncPending ? "Apply Search" : "Search"}
           </button>

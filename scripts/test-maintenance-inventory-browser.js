@@ -50,7 +50,7 @@ function withMocks() {
   };
   const mocks = {
     "next-auth": { getServerSession: async () => session },
-    "next/navigation": { redirect(path) { throw Redirect(path); } },
+    "next/navigation": { redirect(path) { throw Redirect(path); }, usePathname: () => stockPath },
     "next/link": ({ href, children, className, style }) => require("react").createElement("a", { href, className, style }, children),
     "next/script": () => null,
     "@/app/lib/auth": { authOptions: {} },

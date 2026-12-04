@@ -249,12 +249,13 @@ export default function AdminSidebar({ email, roleLabel, availableItems, default
       </div>
 
       <div style={sectionTitle}>Sidebar Pages</div>
-      <nav style={nav}>
+      <nav aria-label="Pinned office pages" style={nav}>
         {renderedItems.length > 0 ? (
           renderedItems.map((item) => (
             <Link
               key={item.id}
               href={item.href}
+              aria-current={isActivePath(pathname, item.href) ? "page" : undefined}
               style={isActivePath(pathname, item.href) ? { ...linkStyle, ...activeLinkStyle } : linkStyle}
             >
               <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
@@ -317,7 +318,7 @@ export default function AdminSidebar({ email, roleLabel, availableItems, default
 
           <div style={{ display: "grid", gap: 8 }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: "var(--muted)" }}>Add existing page</div>
-            <select style={fieldStyle} value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)}>
+            <select aria-label="Page to add to sidebar" style={fieldStyle} value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)}>
               <option value="">Choose a page…</option>
               {addablePresets.map((item) => (
                 <option key={item.key} value={item.key}>
@@ -336,12 +337,14 @@ export default function AdminSidebar({ email, roleLabel, availableItems, default
               style={fieldStyle}
               value={customLabel}
               onChange={(event) => setCustomLabel(event.currentTarget.value)}
+              aria-label="Custom page label"
               placeholder="Sidebar label"
             />
             <input
               style={fieldStyle}
               value={customHref}
               onChange={(event) => setCustomHref(event.currentTarget.value)}
+              aria-label="Custom page path"
               placeholder="/admin/reports/your-page"
             />
             <button type="submit" style={actionButton}>
@@ -353,7 +356,7 @@ export default function AdminSidebar({ email, roleLabel, availableItems, default
             <button type="button" style={actionButton} onClick={resetDefaults}>
               Reset Default Sidebar
             </button>
-            <span style={{ fontSize: 12, color: saveState === "error" ? "#f87171" : "var(--muted)" }}>
+            <span role="status" style={{ fontSize: 12, color: saveState === "error" ? "#f87171" : "var(--muted)" }}>
               {saveState === "saving"
                 ? "Saving…"
                 : saveState === "saved"

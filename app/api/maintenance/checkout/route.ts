@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
+import { lockCheckoutInventoryItem } from "@/app/lib/checkout-transaction";
 import { Prisma, Role, InvoiceVendor, Permission } from "@prisma/client";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 
@@ -200,7 +201,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // 1) Load item + store
+      await lockCheckoutInventoryItem(tx, itemId);
+
+      // 1) Load item + store after obtaining the same lock as the scanner/manual count paths.
       const [item, store] = await Promise.all([
         tx.item.findUnique({
           where: { id: itemId },
@@ -212,6 +215,9 @@ export async function POST(req: NextRequest) {
             name: true,
             description: true,
             category: true,
+            manufacturer: true,
+            orderFrom: true,
+            webUrl: true,
             cost: true,
             price: true,
             taxable: true,
@@ -306,6 +312,9 @@ export async function POST(req: NextRequest) {
           name: item.name,
           description: item.description,
           category: item.category,
+          manufacturer: item.manufacturer,
+          orderFrom: item.orderFrom,
+          webUrl: item.webUrl,
           cost: item.cost,
           price: item.price,
           taxable: item.taxable,
@@ -319,17 +328,11 @@ export async function POST(req: NextRequest) {
       });
 
       // 4) Inventory update
-      const onHandAfter = item.onHandQty - qty;
-      const usedAfter = item.usedQty + qty;
-      const orderedAfter = item.orderedQty;
-      const availableAfter = onHandAfter + orderedAfter;
-      const minQtyAtTime = item.minQty;
-
       const updatedItem = await tx.item.update({
         where: { id: item.id },
         data: {
-          onHandQty: onHandAfter,
-          usedQty: usedAfter,
+          onHandQty: { decrement: qty },
+          usedQty: { increment: qty },
           ...(needToOrderMore ? { reorderIgnored: false } : {}),
         },
         select: {
@@ -346,6 +349,9 @@ export async function POST(req: NextRequest) {
           minQty: true,
         },
       });
+
+      const { onHandQty: onHandAfter, orderedQty: orderedAfter, minQty: minQtyAtTime } = updatedItem;
+      const availableAfter = onHandAfter + orderedAfter;
 
       // ✅ 5) Vendor snapshot: prefer item.vendor if it is a valid enum; otherwise infer from label-ish fields
       const inferredVendor =
@@ -444,7 +450,7 @@ export async function POST(req: NextRequest) {
           techRequestedOrder: needToOrderMore,
         },
       };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 
     return isFormPost ? checkoutRedirect(req, { ok: "1" }) : Response.json(result, { status: 201 });
   } catch (e: unknown) {

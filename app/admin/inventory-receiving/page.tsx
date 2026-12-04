@@ -3,13 +3,13 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 
 import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
 import { Permission, Role, InventoryOrderStatus, Prisma } from "@prisma/client";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
+import { loadReceivingQueue, RECEIVING_QUEUE_PATH } from "@/app/lib/inventory-receiving";
+import { addToInventoryAction } from "../inventory-orders/actions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,19 +31,6 @@ async function requireReceivingView() {
 
   const ok = hasAnyPermission(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
   if (!ok) redirect("/");
-
-  return { session, perms };
-}
-
-async function requireReceivingEdit() {
-  const session = (await getServerSession(authOptions)) as AdminSession;
-  if (!session) throw new Error("Unauthorized");
-
-  const perms = await loadUserPermissions(session);
-  if (perms.allowAll) return { session, perms };
-
-  const ok = hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]);
-  if (!ok) throw new Error("Forbidden");
 
   return { session, perms };
 }
@@ -80,24 +67,18 @@ function money(n: number): string {
   return n.toLocaleString(undefined, { style: "currency", currency: "USD" });
 }
 
-function safeReturnToPathFromReferer(referer: string | null): string {
-  if (!referer) return "/admin/inventory-receiving";
-  try {
-    const u = new URL(referer);
-    const path = `${u.pathname}${u.search}`;
-    return path.startsWith("/") ? path : "/admin/inventory-receiving";
-  } catch {
-    return "/admin/inventory-receiving";
-  }
-}
-
 type SearchParams = {
   q?: string;
   itemId?: string;
   supplier?: string;
   forStoreId?: string;
   forUserId?: string;
-  showCompleted?: string; // "1" to include ADDED_TO_INVENTORY
+  showCompleted?: string | string[];
+  arrivedPage?: string;
+  completedPage?: string;
+  error?: string;
+  ok?: string;
+  notifyFailed?: string;
 };
 
 const ROW_INCLUDE = {
@@ -110,7 +91,8 @@ const ROW_INCLUDE = {
 type Row = Prisma.InventoryOrderGetPayload<{ include: typeof ROW_INCLUDE }>;
 
 export default async function AdminInventoryReceivingPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireReceivingView();
+  const { perms } = await requireReceivingView();
+  const canReceive = hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]);
   const sp = await searchParams;
 
   // If Prisma Client isn't regenerated yet, avoid crashing.
@@ -120,7 +102,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
       <main style={{ padding: 16 }}>
         <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: "var(--foreground)" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Orders Received / Processing</h1>
+            <h1 style={{ fontSize: "clamp(24px, 3.6vw, 30px)", fontWeight: 900, margin: 0 }}>Receiving Queue</h1>
             <Link
               href="/admin/items"
               style={{
@@ -163,13 +145,14 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
   const supplier = String(sp.supplier ?? "").trim();
   const forStoreId = String(sp.forStoreId ?? "").trim();
   const forUserId = String(sp.forUserId ?? "").trim();
-  const showCompleted = String(sp.showCompleted ?? "").trim() === "1";
+  const showCompleted = ([] as string[]).concat(sp.showCompleted ?? []).includes("1");
+  const error = typeof sp.error === "string" ? sp.error.slice(0, 250) : "";
 
   const border = "1px solid rgba(128,128,128,0.25)";
   const surface = "var(--background)";
   const fg = "var(--foreground)";
 
-  const controlLabel: CSSProperties = { display: "grid", gap: 6, fontSize: 12, opacity: 0.9, fontWeight: 900 };
+  const controlLabel: CSSProperties = { display: "grid", gap: 6, fontSize: 15, opacity: 0.9, fontWeight: 900 };
   const controlBase: CSSProperties = {
     width: "100%",
     boxSizing: "border-box",
@@ -178,8 +161,8 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
     border,
     background: surface,
     color: fg,
-    outline: "none",
-    fontSize: 14,
+    minHeight: 48,
+    fontSize: 16,
     minWidth: 0,
   };
   const btn: CSSProperties = {
@@ -190,8 +173,9 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
     color: fg,
     fontWeight: 900,
     cursor: "pointer",
-    lineHeight: 1,
-    whiteSpace: "nowrap",
+    minHeight: 48,
+    fontSize: 15,
+    lineHeight: 1.25,
   };
   const btnPrimary: CSSProperties = {
     ...btn,
@@ -224,14 +208,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
     minWidth: 0,
   });
 
-  // Receiving view defaults to ARRIVED rows, and optionally includes completed.
   const where: Prisma.InventoryOrderWhereInput = {};
-  if (!showCompleted) {
-    where.status = "ARRIVED";
-  } else {
-    where.status = { in: ["ARRIVED", "ADDED_TO_INVENTORY"] };
-  }
-
   if (itemId) where.itemId = itemId;
   if (supplier) where.supplierName = { contains: supplier, mode: "insensitive" };
   if (forStoreId) where.forStoreId = forStoreId;
@@ -245,6 +222,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
       { supplierPartNumber: { contains: q, mode: "insensitive" } },
       { item: { id: { contains: q, mode: "insensitive" } } },
       { item: { sku: { contains: q, mode: "insensitive" } } },
+      { item: { partNumber: { contains: q, mode: "insensitive" } } },
       { item: { name: { contains: q, mode: "insensitive" } } },
       { forStore: { name: { contains: q, mode: "insensitive" } } },
       { forUser: { name: { contains: q, mode: "insensitive" } } },
@@ -253,7 +231,13 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
     ];
   }
 
-  const [items, locations, users, rows] = await Promise.all([
+  const queueReader = {
+    count: (filters: Prisma.InventoryOrderWhereInput) => prisma.inventoryOrder.count({ where: filters }),
+    findMany: (args: Prisma.InventoryOrderFindManyArgs): Promise<Row[]> =>
+      prisma.inventoryOrder.findMany({ ...args, include: ROW_INCLUDE }),
+  };
+
+  const [items, locations, users, arrived, completed] = await Promise.all([
     prisma.item.findMany({
       where: { active: true },
       orderBy: { sku: "asc" },
@@ -269,75 +253,55 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
       orderBy: { name: "asc" },
       select: { id: true, name: true, role: true },
     }),
-    prisma.inventoryOrder.findMany({
-      where,
-      orderBy: { arrivedAt: "desc" },
-      take: 300,
-      include: ROW_INCLUDE,
-    }),
+    loadReceivingQueue(queueReader, where, "ARRIVED", sp.arrivedPage),
+    showCompleted ? loadReceivingQueue(queueReader, where, "ADDED_TO_INVENTORY", sp.completedPage) : Promise.resolve(null),
   ]);
+  const rows = [...arrived.rows, ...(completed?.rows ?? [])];
 
-  const arrived = rows.filter((r) => r.status === "ARRIVED");
-  const completed = rows.filter((r) => r.status === "ADDED_TO_INVENTORY");
+  function queueHref(arrivedPage: number, completedPage: number) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries({ q, itemId, supplier, forStoreId, forUserId })) {
+      if (value) params.set(key, value);
+    }
+    if (showCompleted) params.set("showCompleted", "1");
+    if (arrivedPage > 1) params.set("arrivedPage", String(arrivedPage));
+    if (showCompleted && completedPage > 1) params.set("completedPage", String(completedPage));
+    const query = params.toString();
+    return query ? RECEIVING_QUEUE_PATH + "?" + query : RECEIVING_QUEUE_PATH;
+  }
 
-  async function addToInventoryAction(formData: FormData) {
-    "use server";
-
-    await requireReceivingEdit();
-
-    const id = String(formData.get("id") ?? "").trim();
-    if (!id) throw new Error("Missing order id");
-
-    await prisma.$transaction(async (tx) => {
-      const existing = await tx.inventoryOrder.findUnique({
-        where: { id },
-        select: { id: true, status: true, itemId: true, quantity: true, addedToInventoryAt: true },
-      });
-      if (!existing) throw new Error("Order not found");
-      if (existing.status === "ADDED_TO_INVENTORY") return;
-
-      const item = await tx.item.findUnique({
-        where: { id: existing.itemId },
-        select: { id: true, orderedQty: true, onHandQty: true },
-      });
-      if (!item) throw new Error("Item not found");
-
-      if ((item.orderedQty ?? 0) < existing.quantity) {
-        throw new Error(
-          `Cannot add to inventory: Item.orderedQty (${item.orderedQty}) is less than order qty (${existing.quantity}).`
-        );
-      }
-
-      await tx.item.update({
-        where: { id: existing.itemId },
-        data: {
-          orderedQty: { decrement: existing.quantity },
-          onHandQty: { increment: existing.quantity },
-        },
-      });
-
-      await tx.inventoryOrder.update({
-        where: { id },
-        data: {
-          status: "ADDED_TO_INVENTORY",
-          addedToInventoryAt: existing.addedToInventoryAt ?? new Date(),
-        },
-      });
-    });
-
-    revalidatePath("/admin/inventory-receiving");
-    revalidatePath("/admin/inventory-orders");
-    revalidatePath("/admin/items");
-
-    const h = await headers();
-    redirect(safeReturnToPathFromReferer(h.get("referer")));
+  function pageLinks(kind: "arrived" | "completed", page: number, pageCount: number) {
+    if (pageCount <= 1) return null;
+    const label = kind === "arrived" ? "Arrived" : "Completed";
+    const href = (n: number) => kind === "arrived" ? queueHref(n, completed?.page ?? 1) : queueHref(arrived.page, n);
+    const linkStyle = { ...btn, textDecoration: "none", display: "inline-block" };
+    return (
+      <nav aria-label={label + " pages"} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        {page > 1 ? <Link href={href(page - 1)} style={linkStyle}>Previous {label.toLowerCase()}</Link> : null}
+        <span style={badge}>{label}: page {page} of {pageCount}</span>
+        {page < pageCount ? <Link href={href(page + 1)} style={linkStyle}>Next {label.toLowerCase()}</Link> : null}
+      </nav>
+    );
   }
 
   return (
-    <main style={{ padding: 16 }}>
-      <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: fg }}>
+    <main className="receiving-view" style={{ padding: "clamp(8px, 2vw, 16px)" }}>
+      <style>{`
+        .receiving-view :is(a, button, input, select):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+        @media (max-width: 820px) {
+          .receiving-view .receiving-table, .receiving-view .receiving-table tbody { display: block; width: 100%; }
+          .receiving-view .receiving-table thead { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+          .receiving-view .receiving-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+          .receiving-view .receiving-table td { min-width: 0 !important; white-space: normal !important; overflow-wrap: anywhere; }
+          .receiving-view .receiving-table td[data-field]::before { display: block; content: attr(data-field); font-size: 12px; font-weight: 750; color: var(--muted); }
+          .receiving-view .receiving-table :is(td[data-field="Item"], td[data-field="Receiving"], td[colspan]) { grid-column: 1 / -1; }
+          .receiving-view .receiving-table td[data-field="Item"] { order: -1; }
+          .receiving-view .receiving-table td[data-field="Receiving"] button { display: inline-flex; align-items: center; }
+        }
+      `}</style>
+      <div style={{ padding: "clamp(6px, 2vw, 16px)", maxWidth: 1400, margin: "0 auto", color: fg }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Orders Received / Processing</h1>
+          <h1 style={{ fontSize: "clamp(24px, 3.6vw, 30px)", fontWeight: 900, margin: 0 }}>Receiving Queue</h1>
 
           <Link
             href="/admin/inventory-orders"
@@ -388,17 +352,22 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
           </Link>
         </div>
 
+        {error ? <p role="alert" style={{ marginTop: 12 }}>Could not complete receiving: {error}</p> : null}
+        {!error && sp.ok === "1" ? <p role="status" style={{ marginTop: 12 }}>
+          Receipt saved or already recorded. {sp.notifyFailed === "1" ? "Stock was updated, but the notification could not be sent." : null}
+        </p> : null}
+
         {/* FILTERS */}
         <div style={{ marginTop: 12, border, borderRadius: 14, background: surface, padding: 12 }}>
           <div style={{ fontWeight: 900, marginBottom: 8, fontSize: 14 }}>
-            Receiving queue (default: ARRIVED). Rows are color-coded by phase.
+            Find parts that have arrived and are waiting to be added to stock.
           </div>
 
           <form action="/admin/inventory-receiving" method="get" style={{ display: "grid", gap: 10 }}>
             <div style={wrapRow}>
               <label style={{ ...controlLabel, ...flexItem(280, 2) }}>
-                Search
-                <input name="q" defaultValue={q} placeholder="sku, name, supplier, note, id…" style={controlBase} />
+                Find parts or orders
+                <input name="q" defaultValue={q} placeholder="Part name, SKU, supplier or order ID" style={controlBase} />
               </label>
 
               <label style={{ ...controlLabel, ...flexItem(280, 1) }}>
@@ -446,13 +415,12 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
 
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 900, opacity: 0.9 }}>
-                <input type="hidden" name="showCompleted" value="0" />
                 <input type="checkbox" name="showCompleted" value="1" defaultChecked={showCompleted} />
                 Include completed (added)
               </label>
 
               <button type="submit" style={btn}>
-                Apply
+                Apply filters
               </button>
 
               <Link
@@ -463,29 +431,35 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
               </Link>
 
               <span style={badge}>
-                ARRIVED: <span style={{ opacity: 0.85 }}>{arrived.length}</span>
+                ARRIVED: <span style={{ opacity: 0.85 }}>{arrived.total}</span>
               </span>
-              <span style={badge}>
-                COMPLETED: <span style={{ opacity: 0.85 }}>{completed.length}</span>
-              </span>
+              {completed ? <span style={badge}>
+                COMPLETED: <span style={{ opacity: 0.85 }}>{completed.total}</span>
+              </span> : null}
             </div>
 
             <div style={{ fontSize: 12, opacity: 0.8, lineHeight: 1.5 }}>
-              Use this screen when parts physically show up. When you click <b>Add to Inventory</b>, the system moves qty
-              from <b>Item.orderedQty</b> → <b>Item.onHandQty</b> and marks the order completed.
+              Use <b>Add to Inventory</b> only after the full quantity arrives. If you received part of the order, open it in Order History and enter the quantity received there.
             </div>
           </form>
         </div>
 
+        <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+          {pageLinks("arrived", arrived.page, arrived.pageCount)}
+          {completed ? pageLinks("completed", completed.page, completed.pageCount) : null}
+        </div>
+
         {/* TABLE */}
         <div style={{ marginTop: 14, overflowX: "auto", border, borderRadius: 14, background: surface }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
+          <table className="receiving-table" role="table" aria-label="Receiving orders" style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead role="rowgroup">
+              <tr role="row">
                 {["Ordered", "Phase", "Item", "Qty", "Supplier", "Total", "For Tech", "For Store", "Arrived", "Added", "Receiving"].map(
                   (h) => (
                     <th
                       key={h}
+                      role="columnheader"
+                      scope="col"
                       style={{
                         textAlign: "left",
                         padding: 10,
@@ -502,7 +476,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
               </tr>
             </thead>
 
-            <tbody>
+            <tbody role="rowgroup">
               {rows.map((o: Row) => {
                 const unit = o.unitPrice ? Number(o.unitPrice) : 0;
                 const ship = o.shippingCost ? Number(o.shippingCost) : 0;
@@ -513,35 +487,33 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
                   ? `${o.item.sku}${o.item.partNumber ? ` • ${o.item.partNumber}` : ""} • ${o.item.name}`
                   : o.itemId;
 
-                const canAdd = o.status === "ARRIVED";
+                const canAdd = canReceive && o.status === "ARRIVED";
 
                 return (
-                  <tr key={o.id} style={{ borderBottom: border, ...rowPhaseStyle(o.status as Phase) }}>
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.orderedAt)}</td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 900 }}>{phaseLabel(o.status as Phase)}</td>
-                    <td style={{ padding: 10, minWidth: 320 }}>
+                  <tr key={o.id} role="row" style={{ borderBottom: border, ...rowPhaseStyle(o.status as Phase) }}>
+                    <td role="cell" data-field="Ordered" style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.orderedAt)}</td>
+                    <td role="cell" data-field="Phase" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 900 }}>{phaseLabel(o.status as Phase)}</td>
+                    <td role="cell" data-field="Item" style={{ padding: 10, minWidth: 320 }}>
                       <div style={{ fontWeight: 900 }}>{itemLabel}</div>
                       <div style={{ fontSize: 12, opacity: 0.75 }}>id: {o.id}</div>
                     </td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>{o.quantity}</td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td role="cell" data-field="Quantity" style={{ padding: 10, whiteSpace: "nowrap" }}>{o.quantity}</td>
+                    <td role="cell" data-field="Supplier" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {o.supplierName ?? "—"}
                       {o.supplierPartNumber ? <div style={{ fontSize: 12, opacity: 0.75 }}>Part #: {o.supplierPartNumber}</div> : null}
                     </td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 900 }}>{money(totalCost)}</td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>{o.forUser?.name ?? "—"}</td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>{o.forStore?.name ?? "—"}</td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.arrivedAt)}</td>
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.addedToInventoryAt)}</td>
+                    <td role="cell" data-field="Total" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 900 }}>{money(totalCost)}</td>
+                    <td role="cell" data-field="For Tech" style={{ padding: 10, whiteSpace: "nowrap" }}>{o.forUser?.name ?? "—"}</td>
+                    <td role="cell" data-field="For Store" style={{ padding: 10, whiteSpace: "nowrap" }}>{o.forStore?.name ?? "—"}</td>
+                    <td role="cell" data-field="Arrived" style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.arrivedAt)}</td>
+                    <td role="cell" data-field="Added" style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.addedToInventoryAt)}</td>
 
-                    <td style={{ padding: 10, verticalAlign: "top" }}>
+                    <td role="cell" data-field="Receiving" style={{ padding: 10, verticalAlign: "top" }}>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        <form action={addToInventoryAction}>
+                        {canAdd ? <form action={addToInventoryAction}>
                           <input type="hidden" name="id" value={o.id} />
-                          <button type="submit" style={{ ...btnPrimary, opacity: canAdd ? 1 : 0.5 }} disabled={!canAdd}>
-                            Add to Inventory
-                          </button>
-                        </form>
+                          <button type="submit" style={btnPrimary}>Add to Inventory</button>
+                        </form> : null}
 
                         <Link
                           href={`/admin/inventory-orders?q=${encodeURIComponent(o.id)}`}
@@ -562,9 +534,9 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
               })}
 
               {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={11} style={{ padding: 14, opacity: 0.8 }}>
-                    No rows found.
+                <tr role="row">
+                  <td role="cell" colSpan={11} style={{ padding: 14, opacity: 0.8 }}>
+                    No orders matched these filters.
                   </td>
                 </tr>
               ) : null}
@@ -572,9 +544,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
           </table>
         </div>
 
-        <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>
-          This screen is optimized for receiving. It focuses on <b>ARRIVED</b> rows, and uses the same colors as the other order pages.
-        </div>
+
       </div>
     </main>
   );

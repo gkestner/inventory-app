@@ -48,9 +48,15 @@ export default async function MaintenanceInventoryPage({ searchParams }: {
   const items = results.slice(0, maintenanceInventoryPageSize);
 
   return (
-    <main style={{ maxWidth: 1100, margin: "0 auto", padding: 16, display: "grid", gap: 14, fontSize: 16 }}>
+    <main className="maintenance-stock-page" style={{ maxWidth: 1100, margin: "0 auto", padding: 16, display: "grid", gap: 14, fontSize: 16 }}>
+      <style>{`
+        .maintenance-stock-page :is(input, button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+        @media (max-width: 480px) {
+          .maintenance-stock-page .maintenance-stock-actions { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+        }
+      `}</style>
       <header style={panel}>
-        <h1 style={{ margin: 0, fontSize: 30 }}>Current Inventory</h1>
+        <h1 style={{ margin: 0, fontSize: "clamp(24px, 4vw, 34px)" }}>Current Inventory</h1>
         <p style={{ margin: "6px 0 0" }}><strong>Read only.</strong> Look up parts and see how many are on hand.</p>
       </header>
 
@@ -58,7 +64,7 @@ export default async function MaintenanceInventoryPage({ searchParams }: {
         <label htmlFor="part-search" style={{ fontWeight: 800 }}>Part name, part number, SKU, or label number</label>
         <input id="part-search" name="q" type="search" maxLength={120} defaultValue={q}
           style={{ ...control, display: "block", width: "100%", minWidth: 0, fontWeight: 500 }} />
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        <div className="maintenance-stock-actions" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <button type="submit" style={control}>Find parts</button>
           {q ? <a href={maintenanceInventoryPath} style={control}>Clear search</a> : null}
           <a href={maintenanceInventoryHref(q, page)} style={control}>Refresh stock</a>
@@ -66,6 +72,10 @@ export default async function MaintenanceInventoryPage({ searchParams }: {
       </form>
 
       {items.length ? (
+        <section aria-label="Inventory results">
+        <p style={{ margin: "0 0 8px", fontWeight: 700 }}>
+          {items.length} {items.length === 1 ? "part" : "parts"} on this page{q ? <> for <strong>{q}</strong></> : null}
+        </p>
         <ul aria-label="Parts and stock quantities" style={{
           listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 12,
           gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 250px), 1fr))",
@@ -83,6 +93,7 @@ export default async function MaintenanceInventoryPage({ searchParams }: {
             </li>
           ))}
         </ul>
+        </section>
       ) : (
         <p style={{ ...panel, margin: 0 }}>{page > 1 ? "No more parts on this page." :
           q ? "No parts found. Try a shorter name or another part number." : "No active parts are listed."}</p>
