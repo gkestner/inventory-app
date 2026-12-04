@@ -16,6 +16,13 @@ function isPublicPath(pathname: string) {
   if (pathname === "/sw.js") return true;
   if (pathname === "/manifest.webmanifest") return true;
   if (pathname === "/favicon.ico") return true;
+  // The install manifest advertises these static files before users sign in.
+  if (
+    pathname === "/apple-icon.png" ||
+    pathname === "/icons/maintenance-192.png" ||
+    pathname === "/icons/maintenance-512.png" ||
+    pathname === "/icons/maintenance-maskable-512.png"
+  ) return true;
   if (pathname === "/robots.txt") return true;
   if (pathname === "/sitemap.xml") return true;
   return false;
