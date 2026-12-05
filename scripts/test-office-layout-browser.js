@@ -15,6 +15,7 @@ let edit = true;
 let permReads = 0;
 let currentPath = "";
 const fixtures = {
+  async $queryRaw() { return []; },
   inventoryAlert: { async count() { return 0; } },
   item: { async findMany() { return [{ id: "item-1", sku: "GSK-721", name: "Oven gasket", partNumber: "G-721", active: true, createdAt: now, updatedAt: now, onHandQty: 3, orderedQty: 1, usedQty: 0, minQty: 1, vendor: "SUCCESS_PLUS" }]; } },
   location: { async findMany() { return [{ id: "store-1", name: "Fixture Store" }]; } },
@@ -70,6 +71,7 @@ function load() {
     return {
       "/admin": require("../app/admin/page.tsx").default,
       [routeName]: require("../app/admin/inventory-receiving/page.tsx").default,
+      "/admin/reports/needs-ordering": require("../app/admin/reports/needs-ordering/page.tsx").default,
       "/admin/items": require("../app/admin/items/page.tsx").default,
       "/admin/inventory-orders": require("../app/admin/inventory-orders/page.tsx").default,
       "/settings": require("../app/settings/page.tsx").default,
@@ -100,7 +102,7 @@ async function main() {
           try {
             assert.equal(r.request().method(), "GET");
             currentPath = url.pathname;
-            const body = await pages[url.pathname]({ searchParams: Promise.resolve({}) });
+            const body = await pages[url.pathname]({ searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) });
             return r.fulfill({
               contentType: "text/html",
               body: '<!DOCTYPE html><html lang="en" data-theme="' + theme + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' + css + 'body{margin:0;font-family:system-ui,sans-serif}</style><div id="app-main-content">' + renderToStaticMarkup(body) + '</div></html>',
@@ -125,6 +127,9 @@ async function main() {
         assert.equal(await page.getByRole("button", { name: "Add to Inventory" }).count(), 1);
         assert((await page.getByRole("button", { name: "Add to Inventory" }).boundingBox()).height >= 48);
         assert(await page.getByText("Fixture Supply", { exact: true }).isVisible());
+        const queues = page.getByRole("navigation", { name: "Inventory queue" });
+        assert.equal(await queues.locator('[aria-current="page"]').innerText(), "Arrived");
+        assert.equal(await queues.getByRole("link", { name: "Alerts" }).getAttribute("href"), "/admin/inventory-alerts");
         const receivingTitle = page.getByRole("heading", { name: "Receiving Queue" });
         assert.equal(await receivingTitle.evaluate((e) => getComputedStyle(e).borderInlineStartWidth), "3px");
         if (width === 1280 && process.env.SCREEN_PREVIEW_DIR) {
@@ -137,6 +142,10 @@ async function main() {
         await page.reload();
         await noPageOverflow();
         assert.equal(await page.getByRole("button", { name: "Add to Inventory" }).count(), 0, "view-only has no form to submit");
+        await queues.getByRole("link", { name: "Needs Ordering" }).click();
+        await noPageOverflow();
+        assert.equal(await queues.locator('[aria-current="page"]').innerText(), "Needs Ordering");
+        assert.equal(await queues.getByRole("link", { name: "Arrived" }).getAttribute("href"), routeName);
         await page.goto("https://success-plus.test/admin/items");
         await noPageOverflow();
         await page.getByRole("heading", { name: "Items" }).waitFor();

@@ -1,3 +1,4 @@
+import styles from "../history-responsive.module.css";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { randomUUID } from "crypto";
@@ -319,12 +320,12 @@ export default async function MaintenanceReceiptPage({
 
   const db = getCompatDb() as any;
   const rowsWhere: any = {
-    locationId: { in: allowedLocationIds },
+    locationId: {
+      in: allowedLocationIds,
+      ...(selectedLocationFilter ? { equals: selectedLocationFilter } : {}),
+    },
     createdByUser: { active: true },
   };
-  if (selectedLocationFilter) {
-    rowsWhere.locationId = selectedLocationFilter;
-  }
   if (selectedUserFilter) {
     rowsWhere.createdByUserId = selectedUserFilter;
   }
@@ -698,7 +699,7 @@ export default async function MaintenanceReceiptPage({
   };
 
   return (
-    <main style={{ padding: "clamp(12px, 2.5vw, 24px)", maxWidth: 1200, margin: "0 auto", display: "grid", gap: 14 }}>
+    <main className={styles.page} style={{ padding: "clamp(12px, 2.5vw, 24px)", maxWidth: 1200, margin: "0 auto", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14 }}>
       <section style={card}>
         <h1 className="sp-route-title">Receipt Data Entry</h1>
         <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
@@ -836,7 +837,7 @@ export default async function MaintenanceReceiptPage({
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
                 gap: 8,
               }}
             >
@@ -906,9 +907,10 @@ export default async function MaintenanceReceiptPage({
 
         <form method="get" style={{ display: "grid", gap: 10 }}>
           <div
+            className={styles.filterGrid}
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
               gap: 8,
               alignItems: "end",
             }}
@@ -982,12 +984,12 @@ export default async function MaintenanceReceiptPage({
           </div>
         </form>
 
-        <div style={{ border, borderRadius: 12, overflow: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
-            <thead>
-              <tr>
+        <div className={styles.resultRegion} role="region" aria-label="Receipt entries results" tabIndex={0} style={{ border, borderRadius: 12 }}>
+          <table role="table" className={styles.historyTable} style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
+            <thead role="rowgroup">
+              <tr role="row">
                 {["Date", "Location", "User", "Billed-Back Vendor", "Amount", "Areas", "Notes", "Files", "Created", "Actions"].map((h) => (
-                  <th
+                  <th role="columnheader" scope="col"
                     key={h}
                     style={{
                       textAlign: "left",
@@ -1002,24 +1004,40 @@ export default async function MaintenanceReceiptPage({
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {rows.map((r) => (
-                <tr key={r.id}>
-                  <td style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap" }}>{fmtDate(r.receiptDate)}</td>
-                  <td style={{ padding: 8, borderBottom: border }}>{r.location?.name ?? "-"}</td>
-                  <td style={{ padding: 8, borderBottom: border, minWidth: 220 }}>
-                    {(r.createdByUser?.name?.trim() || "(No Name)") + " (" + (r.createdByUser?.email || "-") + ")"}
+                <tr role="row" key={r.id}>
+                  <td role="cell" style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Date</span>
+                    <div className={styles.cellValue}>{fmtDate(r.receiptDate)}</div>
                   </td>
-                  <td style={{ padding: 8, borderBottom: border, minWidth: 220 }}>{r.billedBackVendor || "-"}</td>
-                  <td style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap", fontWeight: 800 }}>
-                    {moneyFromCents(r.amountCents)}
+                  <td role="cell" style={{ padding: 8, borderBottom: border }}>
+                    <span className={styles.fieldName} aria-hidden="true">Location</span>
+                    <div className={styles.cellValue}>{r.location?.name ?? "-"}</div>
                   </td>
-                  <td style={{ padding: 8, borderBottom: border, minWidth: 220 }}>
-                    {r.areas.length > 0 ? r.areas.map((a) => formatAreaLabel(a.area)).join(", ") : "-"}
+                  <td role="cell" style={{ padding: 8, borderBottom: border, minWidth: 220 }}>
+                    <span className={styles.fieldName} aria-hidden="true">User</span>
+                    <div className={styles.cellValue}>{(r.createdByUser?.name?.trim() || "(No Name)") + " (" + (r.createdByUser?.email || "-") + ")"}</div>
                   </td>
-                  <td style={{ padding: 8, borderBottom: border, minWidth: 240 }}>{r.notes?.trim() || "-"}</td>
-                  <td style={{ padding: 8, borderBottom: border, minWidth: 200 }}>
-                    {r.files.length > 0 ? (
+                  <td role="cell" style={{ padding: 8, borderBottom: border, minWidth: 220 }}>
+                    <span className={styles.fieldName} aria-hidden="true">Billed-back vendor</span>
+                    <div className={styles.cellValue}>{r.billedBackVendor || "-"}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap", fontWeight: 800 }}>
+                    <span className={styles.fieldName} aria-hidden="true">Amount</span>
+                    <div className={styles.cellValue}>{moneyFromCents(r.amountCents)}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 8, borderBottom: border, minWidth: 220 }}>
+                    <span className={styles.fieldName} aria-hidden="true">Areas</span>
+                    <div className={styles.cellValue}>{r.areas.length > 0 ? r.areas.map((a) => formatAreaLabel(a.area)).join(", ") : "-"}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 8, borderBottom: border, minWidth: 240 }}>
+                    <span className={styles.fieldName} aria-hidden="true">Notes</span>
+                    <div className={styles.cellValue}>{r.notes?.trim() || "-"}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 8, borderBottom: border, minWidth: 200 }}>
+                    <span className={styles.fieldName} aria-hidden="true">Files</span>
+                    <div className={styles.cellValue}>{r.files.length > 0 ? (
                       <div style={{ display: "grid", gap: 6 }}>
                         {r.files.map((f) => (
                           <div key={f.id} style={{ fontSize: 12 }}>
@@ -1027,7 +1045,8 @@ export default async function MaintenanceReceiptPage({
                               href={f.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              style={{ color: "var(--brand)", textDecoration: "underline", wordBreak: "break-word" }}
+                              className={styles.attachment}
+                              style={{ color: "var(--brand)", textDecoration: "underline" }}
                             >
                               {f.fileName}
                             </a>
@@ -1040,13 +1059,18 @@ export default async function MaintenanceReceiptPage({
                         <div style={{ fontSize: 12, opacity: 0.8 }}>No upload yet</div>
                         <ReceiptRowFileUploader receiptEntryId={r.id} />
                       </div>
-                    )}
+                    )}</div>
                   </td>
-                  <td style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap" }}>{fmtDateTime(r.createdAt)}</td>
-                  <td style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap" }}>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <td role="cell" style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Created</span>
+                    <div className={styles.cellValue}>{fmtDateTime(r.createdAt)}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 8, borderBottom: border, whiteSpace: "nowrap" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Actions</span>
+                    <div className={styles.cellValue}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <a
                         href={`/maintenance/receipts/${r.id}`}
+                        data-receipt-action
                         style={{
                           ...btn,
                           textDecoration: "none",
@@ -1060,6 +1084,7 @@ export default async function MaintenanceReceiptPage({
                       {r.files[0] ? (
                         <a
                           href={r.files[0].url}
+                          data-receipt-action
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{
@@ -1088,14 +1113,14 @@ export default async function MaintenanceReceiptPage({
                           Delete
                         </button>
                       </form>
-                    </div>
+                    </div></div>
                   </td>
                 </tr>
               ))}
 
               {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={10} style={{ padding: 10, opacity: 0.75 }}>
+                <tr role="row">
+                  <td role="cell" colSpan={10} style={{ padding: 10, opacity: 0.75 }}>
                     No receipt entries yet.
                   </td>
                 </tr>

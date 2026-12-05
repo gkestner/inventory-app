@@ -1,0 +1,23 @@
+.page { min-inline-size: 0; max-inline-size: 100%; }
+.resultRegion { min-inline-size: 0; max-inline-size: 100%; overflow: auto; }
+.resultRegion:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.attachment { word-break: break-word; }
+.fieldName { display: none; }
+.filterGrid > * { min-inline-size: 0; }
+.filterGrid :is(input, select) { max-inline-size: 100%; }
+@media screen and (max-width: 760px) {
+  .filterGrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) !important; }
+  .filterGrid :is(input, select) { min-block-size: 44px; }
+  .historyTable { display: block; min-inline-size: 0 !important; }
+  .historyTable thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .historyTable tbody { display: grid; padding: 8px; gap: 8px; }
+  .historyTable tr { display: grid; min-inline-size: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  .historyTable td { display: grid; grid-template-columns: minmax(0, 92px) minmax(0, 1fr); gap: 8px; padding: 7px 9px !important; min-inline-size: 0 !important; white-space: normal !important; overflow-wrap: normal; word-break: normal; }
+  .historyTable td:last-child { border-bottom: 0 !important; }
+  .historyTable td[colspan] { grid-template-columns: minmax(0, 1fr); }
+  .fieldName { display: block; font-size: .78rem; color: var(--muted); font-weight: 700; }
+  .cellValue { min-inline-size: 0; overflow-x: auto; }
+  .attachment { white-space: nowrap; word-break: normal; }
+  .identifier { white-space: nowrap; overflow-x: auto; }
+  .cellValue :is(button, a[data-receipt-action]) { min-block-size: 44px; }
+}

@@ -411,7 +411,7 @@ export default async function AdminTravelLogPage({
               </div>
             </div>
 
-            <div style={{ overflowX: "auto" }}>
+            <div className="sp-scroll-table" role="region" aria-label="Travel log records" tabIndex={0} style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
                   <tr>

@@ -1,3 +1,4 @@
+import styles from "../../history-responsive.module.css";
 import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import { buildCheckoutSearchWhere, buildCheckoutStoreScope } from "@/app/lib/inventory-checkout-search";
 import type { CSSProperties } from "react";
@@ -229,7 +230,7 @@ export default async function MaintenanceCheckoutHistoryPage({
   };
 
   return (
-    <main style={{ padding: "clamp(12px, 2.5vw, 24px)" }}>
+    <main className={styles.page} style={{ padding: "clamp(12px, 2.5vw, 24px)" }}>
       <div style={{ maxWidth: 1380, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Link
@@ -322,7 +323,7 @@ export default async function MaintenanceCheckoutHistoryPage({
               </button>
             </form>
 
-            <div style={{ overflowX: "auto", borderTop: border, paddingTop: 12 }}>
+            <div className={styles.resultRegion} role="region" aria-label="Recent CSV imports" tabIndex={0} style={{ borderTop: border, paddingTop: 12 }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
                   <tr>
@@ -372,7 +373,7 @@ export default async function MaintenanceCheckoutHistoryPage({
         ) : null}
 
         <form method="get" style={{ ...card, marginTop: 14, padding: 16, display: "grid", gap: 10 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
+          <div className={styles.filterGrid} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 10 }}>
             <LiveInventorySearchField
               name="q"
               aria-label="Search checkout history"
@@ -449,10 +450,10 @@ export default async function MaintenanceCheckoutHistoryPage({
           </div>
         </form>
 
-        <div style={{ ...card, marginTop: 14, overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
+        <div className={styles.resultRegion} role="region" aria-label="Checkout history results" tabIndex={0} style={{ ...card, marginTop: 14 }}>
+          <table role="table" className={styles.historyTable} style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead role="rowgroup">
+              <tr role="row">
                 {[
                   "Created",
                   "Status",
@@ -468,7 +469,7 @@ export default async function MaintenanceCheckoutHistoryPage({
                   "Invoice",
                   "Notes",
                 ].map((heading) => (
-                  <th
+                  <th role="columnheader" scope="col"
                     key={heading}
                     style={{ textAlign: "left", padding: 10, borderBottom: border, fontSize: 12, opacity: 0.85, whiteSpace: "nowrap" }}
                   >
@@ -477,28 +478,58 @@ export default async function MaintenanceCheckoutHistoryPage({
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {tickets.map((ticket) => (
-                <tr key={ticket.id} style={{ borderBottom: border }}>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
-                    <div>{fmtDateTime(ticket.createdAt)}</div>
-                    <div style={{ fontSize: 12, opacity: 0.75 }}>{ticket.id}</div>
+                <tr role="row" key={ticket.id} style={{ borderBottom: border }}>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Ticket</span>
+                    <div className={styles.cellValue}><div>{fmtDateTime(ticket.createdAt)}</div>
+                    <div className={styles.identifier} style={{ fontSize: 12, opacity: 0.75 }}>{ticket.id}</div></div>
                   </td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top", fontWeight: 700 }}>{getTicketStatusLabel(ticket)}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>{ticket.storeName}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>{ticket.skuSnapshot}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>{ticket.partNumberSnapshot ?? "-"}</td>
-                  <td style={{ padding: 10, minWidth: 220, verticalAlign: "top" }}>{ticket.nameSnapshot}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
-                    {ticket.quantity}
-                    {ticket.needToOrderMore ? <div style={{ fontSize: 12, opacity: 0.75 }}>Need more</div> : null}
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top", fontWeight: 700 }}>
+                    <span className={styles.fieldName} aria-hidden="true">Status</span>
+                    <div className={styles.cellValue}>{getTicketStatusLabel(ticket)}</div>
                   </td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>{ticket.createdByName}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>{ticket.vendorSnapshot}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>{money(ticket.costSnapshot)}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>{money(ticket.priceSnapshot)}</td>
-                  <td style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
-                    {ticket.invoiceId ? (
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Store</span>
+                    <div className={styles.cellValue}>{ticket.storeName}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">SKU</span>
+                    <div className={styles.identifier}>{ticket.skuSnapshot}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Part #</span>
+                    <div className={styles.identifier}>{ticket.partNumberSnapshot ?? "-"}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, minWidth: 220, verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Item</span>
+                    <div className={styles.cellValue}>{ticket.nameSnapshot}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Quantity</span>
+                    <div className={styles.cellValue}>{ticket.quantity}
+                    {ticket.needToOrderMore ? <div style={{ fontSize: 12, opacity: 0.75 }}>Need more</div> : null}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Created by</span>
+                    <div className={styles.cellValue}>{ticket.createdByName}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Vendor</span>
+                    <div className={styles.cellValue}>{ticket.vendorSnapshot}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Cost</span>
+                    <div className={styles.cellValue}>{money(ticket.costSnapshot)}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Price</span>
+                    <div className={styles.cellValue}>{money(ticket.priceSnapshot)}</div>
+                  </td>
+                  <td role="cell" style={{ padding: 10, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Invoice</span>
+                    <div className={styles.cellValue}>{ticket.invoiceId ? (
                       <Link href={`/admin/invoices/${ticket.invoiceId}/print?autoprint=1`} style={{ color: "var(--foreground)", textDecoration: "underline" }}>
                         View invoice
                       </Link>
@@ -510,17 +541,18 @@ export default async function MaintenanceCheckoutHistoryPage({
                       <span>Pending</span>
                     )}
                     {ticket.invoicedAt ? <div style={{ fontSize: 12, opacity: 0.75 }}>{fmtDateTime(ticket.invoicedAt)}</div> : null}
-                    {ticket.voidedAt ? <div style={{ fontSize: 12, opacity: 0.75 }}>{fmtDateTime(ticket.voidedAt)}</div> : null}
+                    {ticket.voidedAt ? <div style={{ fontSize: 12, opacity: 0.75 }}>{fmtDateTime(ticket.voidedAt)}</div> : null}</div>
                   </td>
-                  <td style={{ padding: 10, minWidth: 240, verticalAlign: "top" }}>
-                    {ticket.note || ticket.voidNote || "-"}
+                  <td role="cell" style={{ padding: 10, minWidth: 240, verticalAlign: "top" }}>
+                    <span className={styles.fieldName} aria-hidden="true">Notes</span>
+                    <div className={styles.cellValue}>{ticket.note || ticket.voidNote || "-"}</div>
                   </td>
                 </tr>
               ))}
 
               {tickets.length === 0 ? (
-                <tr>
-                  <td colSpan={13} style={{ padding: 16, opacity: 0.8 }}>
+                <tr role="row">
+                  <td role="cell" colSpan={13} style={{ padding: 16, opacity: 0.8 }}>
                     No checkout history records matched your filters.
                   </td>
                 </tr>

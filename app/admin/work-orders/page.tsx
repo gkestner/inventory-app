@@ -12,6 +12,7 @@ import { createAuditLog, getCompatDb } from "@/app/lib/workflow-foundations";
 import { finalizePendingWorkOrders } from "@/app/lib/work-order-number";
 import PingAutoRefresh from "./PingAutoRefresh";
 import WorkOrderSelectionWiring from "./WorkOrderSelectionWiring";
+import styles from "./office-records.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -251,13 +252,13 @@ export default async function AdminWorkOrdersPage({
     redirect("/admin/work-orders");
   }
 
-  async function purgeWorkOrderAction(formData: FormData) {
+  async function purgeWorkOrderAction(workOrderId: string, formData: FormData) {
     "use server";
 
     const session = (await getServerSession(authOptions)) as AdminSession;
     await requireAdmin(session);
 
-    const id = String(formData.get("id") ?? "").trim();
+    const id = workOrderId.trim();
     if (!id) throw new Error("Missing work order id");
 
     const confirmText = String(formData.get(`confirm_${id}`) ?? "").trim().toUpperCase();
@@ -382,14 +383,14 @@ export default async function AdminWorkOrdersPage({
     redirect("/admin/work-orders");
   }
 
-  async function unarchiveOneAction(formData: FormData) {
+  async function unarchiveOneAction(workOrderId: string) {
     "use server";
 
     const session = (await getServerSession(authOptions)) as AdminSession;
     await requireAdmin(session);
 
     const actorUserId = await getActorUserId(session);
-    const id = String(formData.get("id") ?? "").trim();
+    const id = workOrderId.trim();
     if (!id) throw new Error("Missing work order id.");
 
     const row = await prisma.workOrder.findUnique({ where: { id }, select: { id: true, status: true } });
@@ -598,7 +599,7 @@ export default async function AdminWorkOrdersPage({
 
   const tableWrap: CSSProperties = {
     width: "100%",
-    overflowX: "hidden",
+    overflowX: "auto",
     WebkitOverflowScrolling: "touch",
   };
 
@@ -622,26 +623,10 @@ export default async function AdminWorkOrdersPage({
     verticalAlign: "top",
   };
 
-  const ellipsis: CSSProperties = {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  };
-
-  const colSelect = "4%";
-  const colId = "10%";
-  const colLoc = "9%";
-  const colStatus = "8%";
-  const colStart = "9%";
-  const colEnd = "9%";
-  const colCreated = "9%";
-  const colUpdated = "9%";
-  const colBy = "12%";
-  const colNotes = "10%";
-  const colActions = "20%";
+  const cellText: CSSProperties = { overflowWrap: "anywhere" };
 
   return (
-    <main style={{ padding: 16 }}>
+    <main className={styles.screen} style={{ padding: 16 }}>
       <div style={{ maxWidth: 1320, margin: "0 auto" }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Admin: Work Orders</h1>
@@ -664,6 +649,7 @@ export default async function AdminWorkOrdersPage({
 
         <div style={{ ...card, marginTop: 12 }}>
           <form
+            className={styles.filters}
             method="get"
             style={{
               display: "grid",
@@ -781,72 +767,6 @@ export default async function AdminWorkOrdersPage({
           </div>
         </div>
 
-        <div style={{ ...card, marginTop: 12 }}>
-          <div style={{ fontWeight: 900, marginBottom: 10 }}>Location Pings (Admin Only)</div>
-          <div style={{ marginBottom: 10 }}>
-            <PingAutoRefresh intervalMs={12000} />
-          </div>
-          <div style={{ opacity: 0.75, fontSize: 13, marginBottom: 10 }}>
-            {pings.length} recent pings from work order start, stop, and edit actions.
-          </div>
-
-          <div style={tableWrap}>
-            <table style={table}>
-              <colgroup>
-                <col style={{ width: "16%" }} />
-                <col style={{ width: "14%" }} />
-                <col style={{ width: "18%" }} />
-                <col style={{ width: "24%" }} />
-                <col style={{ width: "18%" }} />
-                <col style={{ width: "10%" }} />
-              </colgroup>
-              <thead>
-                <tr style={{ background: "rgba(255,255,255,0.03)" }}>
-                  {["Time", "Event", "Location", "User", "Note", "Work Order"].map((h) => (
-                    <th key={h} style={th}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pings.map((p) => (
-                  <tr key={p.id} style={{ borderTop: "1px solid rgba(128,128,128,0.18)" }}>
-                    <td style={td}>
-                      <div style={ellipsis}>{fmtLocal(p.createdAt)}</div>
-                    </td>
-                    <td style={{ ...td, fontWeight: 900 }}>
-                      <div style={ellipsis}>{p.event}</div>
-                    </td>
-                    <td style={td}>
-                      <div style={ellipsis}>{p.location?.name ?? "-"}</div>
-                    </td>
-                    <td style={td}>
-                      <div style={ellipsis}>{p.actorUser ? `${p.actorUser.name} (${p.actorUser.email})` : "-"}</div>
-                    </td>
-                    <td style={td}>
-                      <div style={ellipsis}>{p.note ?? "-"}</div>
-                    </td>
-                    <td style={td}>
-                      <Link href={`/admin/work-orders/${p.workOrderId}`} style={btn}>
-                        Open
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-
-                {pings.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ padding: 14, opacity: 0.85 }}>
-                      No pings yet.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
         <div style={{ ...card, marginTop: 12, padding: 0 }}>
           <div style={{ padding: 14 }}>
             <form id="work-order-selection-form">
@@ -871,128 +791,129 @@ export default async function AdminWorkOrdersPage({
                 </button>
               </div>
 
-              <div style={tableWrap}>
-                <table style={table}>
-                  <colgroup>
-                    <col style={{ width: colSelect }} />
-                    <col style={{ width: colId }} />
-                    <col style={{ width: colLoc }} />
-                    <col style={{ width: colStatus }} />
-                    <col style={{ width: colStart }} />
-                    <col style={{ width: colEnd }} />
-                    <col style={{ width: colCreated }} />
-                    <col style={{ width: colUpdated }} />
-                    <col style={{ width: colBy }} />
-                    <col style={{ width: colNotes }} />
-                    <col style={{ width: colActions }} />
-                  </colgroup>
+              <ul className={styles.records} aria-label="Work orders">
+                {workOrders.map((wo) => {
+                  const createdByLabel = wo.createdByUser
+                    ? `${wo.createdByUser.name} (${wo.createdByUser.email})`
+                    : wo.createdByUserId;
+                  const title = wo.workOrderNumber ?? wo.id;
+                  return (
+                    <li key={wo.id} className={styles.record} data-status={wo.status}>
+                      <header className={styles.recordHeader}>
+                        <div>
+                          <span className={styles.badge}>{statusLabel(wo.status)}</span>
+                          <h2>{wo.location?.name ?? "Location not listed"}</h2>
+                          <p>Work order {title}</p>
+                        </div>
+                        <label className={styles.selection}>
+                          <input type="checkbox" name="ids" value={wo.id} aria-label={`Select ${wo.id}`} />
+                          Select
+                        </label>
+                      </header>
 
-                  <thead>
-                    <tr style={{ background: "rgba(255,255,255,0.03)" }}>
-                      {["Sel", "ID", "Location", "Status", "Start", "End", "Created", "Updated", "Created By", "Notes", "Actions"].map(
-                        (h) => (
-                          <th key={h} style={th}>
-                            {h}
-                          </th>
-                        )
-                      )}
-                    </tr>
-                  </thead>
+                      <dl className={styles.facts}>
+                        <div><dt>Start</dt><dd>{fmtLocal(wo.startTime)}</dd></div>
+                        <div><dt>End</dt><dd>{fmtLocal(wo.endTime)}</dd></div>
+                      </dl>
 
-                  <tbody>
-                    {workOrders.map((wo) => {
-                      const createdByLabel = wo.createdByUser
-                        ? `${wo.createdByUser.name} (${wo.createdByUser.email})`
-                        : wo.createdByUserId;
+                      <div className={styles.actions}>
+                        <Link href={`/admin/work-orders/${wo.id}`} style={btn}>Edit / View</Link>
+                        <a href={`/admin/work-orders/print?ids=${encodeURIComponent(wo.id)}`} target="_blank" rel="noreferrer" style={btn}>Print</a>
+                        {wo.status === "FINALIZED" ? (
+                          <button type="submit" formAction={unarchiveOneAction.bind(null, wo.id)} style={btn}>Undo Generate</button>
+                        ) : null}
+                      </div>
 
-                      return (
-                        <tr key={wo.id} style={{ borderTop: "1px solid rgba(128,128,128,0.18)" }}>
-                          <td style={td}>
-                            <input type="checkbox" name="ids" value={wo.id} aria-label={`Select ${wo.id}`} />
-                          </td>
-
-                          <td style={{ ...td, fontWeight: 900 }}>
-                            <div style={ellipsis}>{wo.workOrderNumber ?? `${wo.id.slice(0, 10)}...`}</div>
-                            <div style={{ fontSize: 12, opacity: 0.75, ...ellipsis }}>id: {wo.id}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={ellipsis}>{wo.location?.name ?? "-"}</div>
-                          </td>
-
-                          <td style={{ ...td, fontWeight: 900 }}>
-                            <div style={ellipsis}>{statusLabel(wo.status)}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={ellipsis}>{fmtLocal(wo.startTime)}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={ellipsis}>{fmtLocal(wo.endTime)}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={ellipsis}>{fmtLocal(wo.createdAt)}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={ellipsis}>{fmtLocal(wo.updatedAt)}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={ellipsis}>{createdByLabel ?? "-"}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={ellipsis}>{wo.notes ?? "-"}</div>
-                          </td>
-
-                          <td style={td}>
-                            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                              <Link href={`/admin/work-orders/${wo.id}`} style={btn}>
-                                Edit / View
-                              </Link>
-
-                              <a href={`/admin/work-orders/print?ids=${encodeURIComponent(wo.id)}`} target="_blank" rel="noreferrer" style={btn}>
-                                Print
-                              </a>
-
-                              {wo.status === "FINALIZED" ? (
-                                <button type="submit" name="id" value={wo.id} formAction={unarchiveOneAction} style={btn}>
-                                  Undo Generate
-                                </button>
-                              ) : null}
-
-                              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                                <input name={`confirm_${wo.id}`} placeholder="DELETE" style={input} />
-                                <button type="submit" name="id" value={wo.id} formAction={purgeWorkOrderAction} style={btnDanger}>
-                                  Purge
-                                </button>
-                              </div>
-                            </div>
-
-                            <div style={{ marginTop: 6, fontSize: 11, opacity: 0.7 }}>
-                              To purge, type <code>DELETE</code>.
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-
-                    {workOrders.length === 0 ? (
-                      <tr>
-                        <td colSpan={11} style={{ padding: 14, opacity: 0.85 }}>
-                          No work orders found.
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
+                      <details className={styles.disclosure}>
+                        <summary>Details and notes</summary>
+                        <dl className={styles.facts}>
+                          {wo.workOrderNumber ? <div><dt>Record ID</dt><dd>{wo.id}</dd></div> : null}
+                          <div><dt>Created</dt><dd>{fmtLocal(wo.createdAt)}</dd></div>
+                          <div><dt>Updated</dt><dd>{fmtLocal(wo.updatedAt)}</dd></div>
+                          <div><dt>Created by</dt><dd>{createdByLabel ?? "—"}</dd></div>
+                        </dl>
+                        {wo.notes ? <p className={styles.notes}>{wo.notes}</p> : <p className={styles.notes}>No notes.</p>}
+                        <div className={styles.actions}>
+                          <input name={`confirm_${wo.id}`} placeholder="DELETE" aria-label={`Type DELETE to purge ${title}`} style={input} />
+                          <button type="submit" formAction={purgeWorkOrderAction.bind(null, wo.id)} style={btnDanger}>Purge</button>
+                        </div>
+                        <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 0 }}>To purge this work order, type <code>DELETE</code>.</p>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+              {!workOrders.length ? <p className={styles.empty}>No work orders found.</p> : null}
             </form>
           </div>
         </div>
+
+        <details className={styles.disclosure} style={{ ...card, marginTop: 12 }}>
+          <summary>Location Pings (Admin Only) · {pings.length}</summary>
+          <div style={{ marginBottom: 10 }}>
+            <PingAutoRefresh intervalMs={12000} />
+          </div>
+          <div style={{ opacity: 0.75, fontSize: 13, marginBottom: 10 }}>
+            {pings.length} recent pings from work order start, stop, and edit actions.
+          </div>
+
+          <div className={styles.tableScroll} role="region" aria-label="Location pings" tabIndex={0} style={tableWrap}>
+            <table style={table}>
+              <colgroup>
+                <col style={{ width: "16%" }} />
+                <col style={{ width: "14%" }} />
+                <col style={{ width: "18%" }} />
+                <col style={{ width: "24%" }} />
+                <col style={{ width: "18%" }} />
+                <col style={{ width: "10%" }} />
+              </colgroup>
+              <thead>
+                <tr style={{ background: "rgba(255,255,255,0.03)" }}>
+                  {["Time", "Event", "Location", "User", "Note", "Work Order"].map((h) => (
+                    <th key={h} style={th}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {pings.map((p) => (
+                  <tr key={p.id} style={{ borderTop: "1px solid rgba(128,128,128,0.18)" }}>
+                    <td style={td}>
+                      <div style={cellText}>{fmtLocal(p.createdAt)}</div>
+                    </td>
+                    <td style={{ ...td, fontWeight: 900 }}>
+                      <div style={cellText}>{p.event}</div>
+                    </td>
+                    <td style={td}>
+                      <div style={cellText}>{p.location?.name ?? "-"}</div>
+                    </td>
+                    <td style={td}>
+                      <div style={cellText}>{p.actorUser ? `${p.actorUser.name} (${p.actorUser.email})` : "-"}</div>
+                    </td>
+                    <td style={td}>
+                      <div style={cellText}>{p.note ?? "-"}</div>
+                    </td>
+                    <td style={td}>
+                      <Link href={`/admin/work-orders/${p.workOrderId}`} style={btn}>
+                        Open
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+
+                {pings.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ padding: 14, opacity: 0.85 }}>
+                      No pings yet.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </details>
+
       </div>
     </main>
   );

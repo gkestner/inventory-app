@@ -17,6 +17,7 @@ let session = { user: { id: "fixture-user", role: Role.EMPLOYEE } };
 let queries = [];
 let unavailableAlerts = false;
 const prisma = {
+  $queryRaw: async () => { queries.push(["report"]); throw Error("dashboard must not run report queries"); },
   inventoryOrder: { count: async ({ where }) => { queries.push(["receipt", where]); return 4; } },
   inventoryAlert: { count: async ({ where }) => {
     queries.push(["alert", where]);
@@ -101,6 +102,7 @@ async function browserBundle() {
   const usersHtml = renderToStaticMarkup(await page({}));
   assert.match(usersHtml, /No attention queues are assigned/);
   assert.match(usersHtml, /href="\/admin\/users"/);
+  assert.doesNotMatch(usersHtml, /Parts to Order|needs-ordering/);
   assert.doesNotMatch(usersHtml, /href="\/admin\/roles"/);
   assert.deepEqual(queries, []);
 
@@ -109,9 +111,22 @@ async function browserBundle() {
   const rendered = renderToStaticMarkup(await page({ searchParams: Promise.resolve({ tool: "received" }) }));
   assert.match(rendered, /Count unavailable/);
   assert.match(rendered, /4 waiting/);
+  assert.match(rendered, /Parts to Order/);
+  assert.match(rendered, /View report/);
+  assert.doesNotMatch(rendered, /Parts to Order<\/strong><span[^>]*data-state/);
   assert.doesNotMatch(rendered, /href="\/admin\/users"/);
   assert.deepEqual(queries, [["receipt", { status: "ARRIVED" }], ["alert", { resolvedAt: null }]]);
   unavailableAlerts = false;
+
+  queries = [];
+  access = granted(P.ADMIN_VIEW_USERS, P.ADMIN_EDIT_ITEMS);
+  assert.match(renderToStaticMarkup(await page({})), /Parts to Order/);
+  assert.deepEqual(queries, [["receipt", { status: "ARRIVED" }], ["alert", { resolvedAt: null }]]);
+
+  queries = [];
+  access = granted(P.ADMIN_VIEW_USERS, P.ADMIN_IMPORT_EXPORT_ITEMS);
+  assert.doesNotMatch(renderToStaticMarkup(await page({})), /Parts to Order|needs-ordering/);
+  assert.deepEqual(queries, []);
 
   const allTools = getTools(admin);
   assert.equal(new Set(allTools.map(({ href }) => href)).size, allTools.length);
@@ -160,7 +175,7 @@ async function browserBundle() {
         assert.equal(await shortcuts.locator(".admin-fixture-quickTools").evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").filter((track) => parseFloat(track) > 0).length), expectedColumns);
         for (const link of await shortcuts.getByRole("link").all()) {
           const bounds = await link.boundingBox();
-          assert(bounds && bounds.height >= 50 && bounds.y + bounds.height < 650, "quick link should remain a large, near-top tile");
+          assert(bounds && bounds.height >= 50 && bounds.y + bounds.height < 702, "quick link should remain a large, near-top tile at " + width + "px: " + JSON.stringify(bounds));
         }
 
         const contrast = await actionHeading.evaluate((node) => {
@@ -177,17 +192,21 @@ async function browserBundle() {
         });
         assert(contrast >= 4.5, "Needs Attention accent should meet text contrast in either theme");
 
+        const primary = tab.getByRole("region", { name: "Needs Attention" });
+        assert.deepEqual(await primary.getByRole("link").locator("strong").allTextContents(),
+          access.allowAll ? ["Open maintenance requests", "Work orders to review", "Parts to Order"] : ["Parts to Order", "Arrived parts to receive", "Open inventory alerts"]);
+        const parts = primary.getByRole("link", { name: /Parts to Order.*View report/ });
+        assert.equal(await parts.getAttribute("href"), "/admin/reports/needs-ordering");
+        assert.equal(await parts.locator("[data-state]").count(), 0, "no estimated count for the report");
+        const disclosure = tab.locator("summary").filter({ hasText: "Other attention queues" });
         if (access.allowAll) {
-          const primary = tab.getByRole("region", { name: "Needs Attention" });
-          assert.deepEqual((await primary.getByRole("link").allTextContents()).map((text) => text.replace(/\d+$/, "")),
-            ["Open maintenance requests", "Work orders to review"]);
           assert.equal(await tab.getByRole("link", { name: /Arrived parts to receive/ }).count(), 0);
-          const disclosure = tab.locator("summary").filter({ hasText: "Other attention queues" });
           assert.match(await disclosure.innerText(), /2 with work waiting/);
           await disclosure.focus();
           await disclosure.press("Enter");
         } else {
-          assert.equal(await tab.getByText("Other attention queues", { exact: false }).count(), 0);
+          assert.equal(await disclosure.count(), 0);
+          await primary.getByRole("link", { name: /Open inventory alerts/ }).waitFor();
         }
         await tab.getByRole("link", { name: /Arrived parts to receive/ }).waitFor();
         const query = tab.getByRole("searchbox", { name: "Find a tool" });
@@ -205,6 +224,7 @@ async function browserBundle() {
         assert.equal(await tab.locator("#all-tools").evaluate((node) => getComputedStyle(node).backgroundColor),
           theme === "dark" ? "rgb(18, 28, 38)" : "rgb(255, 255, 255)");
         assert.equal(queries.some(([kind]) => kind === "work"), access.allowAll);
+        assert.equal(queries.some(([kind]) => kind === "report"), false);
         console.log("PASS Admin attention counts, permitted tools, live search and GET fallback at " + width + "px (" + theme + ")");
       } finally { await ctx.close(); }
     }

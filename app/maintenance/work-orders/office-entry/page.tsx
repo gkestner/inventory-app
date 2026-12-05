@@ -339,10 +339,10 @@ export default async function WorkOrderOfficeEntryPage() {
 
       <section style={card}>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Recent Entries</h2>
-        <div style={{ overflowX: "auto", marginTop: 12 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
+        <div className="sp-scroll-table sp-card-table" role="region" aria-label="Recent office work-order entries" tabIndex={0} style={{ overflowX: "auto", marginTop: 12 }}>
+          <table role="table" style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead role="rowgroup">
+              <tr role="row">
                 {[
                   "Created",
                   "Status",
@@ -352,7 +352,7 @@ export default async function WorkOrderOfficeEntryPage() {
                   "Last Updated By",
                   "Actions",
                 ].map((h) => (
-                  <th
+                  <th scope="col" role="columnheader"
                     key={h}
                     style={{ textAlign: "left", borderBottom: "1px solid rgba(128,128,128,0.25)", padding: "8px 10px", fontSize: 12 }}
                   >
@@ -361,22 +361,22 @@ export default async function WorkOrderOfficeEntryPage() {
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {recent.map((wo) => (
-                <tr key={wo.id}>
-                  <td style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>{fmtLocal(wo.createdAt)}</td>
-                  <td style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px", fontWeight: 900 }}>{wo.status}</td>
-                  <td style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
+                <tr role="row" key={wo.id}>
+                  <td role="cell" data-field="Created" style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>{fmtLocal(wo.createdAt)}</td>
+                  <td role="cell" data-field="Status" style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px", fontWeight: 900 }}>{wo.status}</td>
+                  <td role="cell" data-field="Technician" style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
                     {wo.createdByUser ? `${wo.createdByUser.name} (${wo.createdByUser.email})` : "-"}
                   </td>
-                  <td style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>{wo.location?.name ?? "-"}</td>
-                  <td style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
+                  <td role="cell" data-field="Location" data-wide-cell="true" style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>{wo.location?.name ?? "-"}</td>
+                  <td role="cell" data-field="Start / End" data-wide-cell="true" style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
                     {fmtLocal(wo.startTime)} {"->"} {fmtLocal(wo.endTime)}
                   </td>
-                  <td style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
+                  <td role="cell" data-field="Last updated by" style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
                     {wo.updatedByUser ? `${wo.updatedByUser.name} (${wo.updatedByUser.email})` : "-"}
                   </td>
-                  <td style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
+                  <td role="cell" data-field="Actions" data-wide-cell="true" style={{ borderBottom: "1px solid rgba(128,128,128,0.18)", padding: "10px" }}>
                     <Link href={`/admin/work-orders/${wo.id}`} style={{ ...btn, textDecoration: "none", padding: "7px 10px", fontSize: 12 }}>
                       Open
                     </Link>
@@ -385,8 +385,8 @@ export default async function WorkOrderOfficeEntryPage() {
               ))}
 
               {recent.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ padding: 12, opacity: 0.8 }}>
+                <tr role="row">
+                  <td role="cell" colSpan={7} style={{ padding: 12, opacity: 0.8 }}>
                     No work orders yet.
                   </td>
                 </tr>

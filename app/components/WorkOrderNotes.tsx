@@ -6,6 +6,8 @@ import { WorkOrderNotesDraft, notesSnapshot, workOrderNotesDraftKey, type NotesS
 // Both editors for an active order share one draft, including the collapsed list editor.
 const drafts = new Map<string, WorkOrderNotesDraft>();
 const noSubscribe = () => () => {};
+const getClientReady = () => true;
+const getServerReady = () => false;
 
 type Props = {
   userId: string;
@@ -15,9 +17,10 @@ type Props = {
   mode?: "edit" | "complete" | "admin";
   style?: CSSProperties;
   placeholder?: string;
+  showStatusFirst?: boolean;
 };
 
-export default function WorkOrderNotes({ userId, workOrderId, initialNotes, updatedAt, mode = "edit", style, placeholder }: Props) {
+export default function WorkOrderNotes({ userId, workOrderId, initialNotes, updatedAt, mode = "edit", style, placeholder, showStatusFirst = false }: Props) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const initial = useMemo(() => notesSnapshot(initialNotes), [initialNotes]);
   const getInitial = useCallback(() => initial, [initial]);
@@ -55,6 +58,7 @@ export default function WorkOrderNotes({ userId, workOrderId, initialNotes, upda
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, workOrderId, mode]);
   const snapshot = useSyncExternalStore(draft?.subscribe ?? noSubscribe, draft?.getSnapshot ?? getInitial, getInitial);
+  const clientReady = useSyncExternalStore(noSubscribe, getClientReady, getServerReady);
 
   useEffect(() => { draft?.receiveServerNotes(initialNotes, updatedAt); }, [draft, initialNotes, updatedAt]);
 
@@ -109,17 +113,30 @@ export default function WorkOrderNotes({ userId, workOrderId, initialNotes, upda
     };
   }, [draft]);
 
+  const savedMessage = showStatusFirst
+    ? `${clientReady && snapshot.notes ? "Notes are up to date." : "Autosave is on for notes."} Other fields save when you finish the job.`
+    : "Notes saved automatically. Other fields save when you submit the form.";
+  const status = (
+    <span
+      role="status"
+      aria-live="polite"
+      data-notes-phase={showStatusFirst && !clientReady ? undefined : snapshot.phase}
+      style={{ fontSize: showStatusFirst ? 14 : 12, fontWeight: showStatusFirst ? 700 : 500 }}
+    >
+      {snapshot.phase === "conflict" ? "Notes changed in another window. Your draft is preserved; review both versions below."
+        : snapshot.phase === "error" ? `${snapshot.message} ${snapshot.localSaved ? "Draft saved on this device." : "Keep this page open until notes are saved."}`
+        : snapshot.phase === "saved" ? savedMessage
+        : snapshot.localSaved ? "Draft saved on this device. Syncing notes…" : "Saving notes… Keep this page open."}
+    </span>
+  );
+
   return (
     <span style={{ display: "grid", gap: 6 }}>
+      {showStatusFirst ? status : null}
       <textarea ref={textarea} name="notes" value={snapshot.notes} placeholder={placeholder} style={style}
         onChange={(event) => draft?.edit(event.target.value)} onBlur={() => { void draft?.flush(); }} />
       <input type="hidden" name="notesBase" value={snapshot.baseNotes} />
-      <span role="status" aria-live="polite" style={{ fontSize: 12, fontWeight: 500 }}>
-        {snapshot.phase === "conflict" ? "Notes changed in another window. Your draft is preserved; review both versions below."
-          : snapshot.phase === "error" ? `${snapshot.message} ${snapshot.localSaved ? "Draft saved on this device." : "Keep this page open until notes are saved."}`
-          : snapshot.phase === "saved" ? "Notes saved automatically. Other fields save when you submit the form."
-          : snapshot.localSaved ? "Draft saved on this device. Syncing notes…" : "Saving notes… Keep this page open."}
-      </span>
+      {!showStatusFirst ? status : null}
       {snapshot.phase === "conflict" ? (
         <span style={{ display: "grid", gap: 6 }}>
           <span style={{ fontSize: 12 }}>Currently saved notes:</span>

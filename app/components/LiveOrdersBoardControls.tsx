@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 const LIVE_ORDERS_REFRESH_VALUE_KEY = "live-orders-refresh-value";
@@ -65,6 +65,7 @@ export default function LiveOrdersBoardControls({
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
   const [scrollSpeed, setScrollSpeed] = useState(18);
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
+  const hadNativeFullscreen = useRef(false);
 
   useEffect(() => {
     try {
@@ -99,22 +100,27 @@ export default function LiveOrdersBoardControls({
 
   useEffect(() => {
     const syncFullscreen = () => {
-      const active =
-        typeof document !== "undefined" &&
-        (document.documentElement.getAttribute("data-live-orders-fullscreen") === "true" || !!document.fullscreenElement);
+      const safariDocument = document as Document & { webkitFullscreenElement?: Element | null };
+      const native = Boolean(document.fullscreenElement || safariDocument.webkitFullscreenElement);
+      if (!native && hadNativeFullscreen.current) {
+        // Esc/browser's exit bypasses our button. Restore the normal page, too.
+        document.documentElement.removeAttribute("data-live-orders-fullscreen");
+      }
+      hadNativeFullscreen.current = native;
+      const active = native || document.documentElement.getAttribute("data-live-orders-fullscreen") === "true";
       setIsFullscreen(active);
       setControlsCollapsed(active);
-      if (typeof document !== "undefined") {
-        if (active) document.documentElement.setAttribute("data-live-orders-fullscreen", "true");
-        else document.documentElement.removeAttribute("data-live-orders-fullscreen");
-      }
+      if (active) document.documentElement.setAttribute("data-live-orders-fullscreen", "true");
+      else document.documentElement.removeAttribute("data-live-orders-fullscreen");
     };
 
     syncFullscreen();
     document.addEventListener("fullscreenchange", syncFullscreen);
+    document.addEventListener("webkitfullscreenchange", syncFullscreen);
 
     return () => {
       document.removeEventListener("fullscreenchange", syncFullscreen);
+      document.removeEventListener("webkitfullscreenchange", syncFullscreen);
       document.documentElement.removeAttribute("data-live-orders-fullscreen");
     };
   }, []);
@@ -221,6 +227,9 @@ export default function LiveOrdersBoardControls({
         setControlsCollapsed(false);
         if (document.fullscreenElement) {
           await document.exitFullscreen();
+        } else {
+          const safariDocument = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
+          if (safariDocument.webkitFullscreenElement) safariDocument.webkitExitFullscreen?.();
         }
         return;
       }
@@ -274,6 +283,7 @@ export default function LiveOrdersBoardControls({
     borderRadius: 10,
     padding: "8px 10px",
     fontSize: 12,
+    minHeight: 36,
     fontWeight: 800,
     cursor: "pointer",
     border: "1px solid rgba(128,128,128,0.25)",
@@ -299,7 +309,6 @@ export default function LiveOrdersBoardControls({
     fontSize: 12,
     background: "var(--surface)",
     color: "var(--foreground)",
-    outline: "none",
   };
 
   const select: CSSProperties = {
@@ -319,7 +328,7 @@ export default function LiveOrdersBoardControls({
 
   if (isFullscreen && controlsCollapsed) {
     return (
-      <div className="live-orders-controls" style={compactShell}>
+      <div className="live-orders-controls" role="group" aria-label="Board controls" style={compactShell}>
         <div style={{ fontSize: 12, fontWeight: 900 }}>Board Controls</div>
         <div style={hint}>{autoScrollEnabled ? "Auto-scroll on" : "Auto-scroll off"}</div>
         <button type="button" style={neutralButton} onClick={() => setControlsCollapsed(false)}>
@@ -333,7 +342,7 @@ export default function LiveOrdersBoardControls({
   }
 
   return (
-    <div className="live-orders-controls" style={shell}>
+    <div className="live-orders-controls" role="group" aria-label="Board controls" style={shell}>
       <div style={row}>
         <div style={{ fontSize: 12, fontWeight: 900 }}>Board Controls</div>
 

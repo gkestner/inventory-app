@@ -236,7 +236,7 @@ export default async function MaintenanceEquipmentTrackingPage() {
         EQUIPMENT_SECTIONS.map((section) => (
           <section key={section.key} style={card}>
             <h2 style={sectionHeaderStyle}>{section.title}</h2>
-            <div style={{ overflowX: "auto", marginTop: 10 }}>
+            <div className="sp-scroll-table" role="region" aria-label="Equipment tracking records" tabIndex={0} style={{ overflowX: "auto", marginTop: 10 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
                 <thead>
                   <tr>

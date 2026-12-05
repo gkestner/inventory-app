@@ -571,6 +571,13 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
   const suggestedStartingMileage = validTechnicianCarryover(me.nextWorkOrderStartingMileage);
   const invalidLegacyCarryover = me.nextWorkOrderStartingMileage !== null && suggestedStartingMileage === null;
   const isFirstWorkOrderOfDay = suggestedStartingMileage === null;
+  const primaryStoreName = allowedLocations.find((location) => location.source === "PRIMARY")?.name;
+  const canStart = canCreate && allowedLocations.length > 0;
+  const nextStep = inProgress
+    ? canSubmitOwn ? "Resume Current Job" : "Current Job"
+    : canStart ? isFirstWorkOrderOfDay ? "Start Day" : "Start Next Job" : "No Job in Progress";
+  const endingMileage = inProgress ? workOrderCompletionMileage(inProgress, sp) : "";
+  const recoveredEndingMileage = typeof endingMileage === "string" && endingMileage !== "";
 
   const gridWrap: CSSProperties = {
     display: "grid",
@@ -833,6 +840,11 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
         .tech-step-title { font-size: clamp(19px, 3vw, 24px); line-height: 1.16; margin: 0; font-weight: 800; letter-spacing: -.015em; }
         .tech-step-description, .tech-helper { margin: 0; line-height: 1.4; color: var(--muted); }
         .tech-step-description { font-size: .95rem; }
+        .tech-next-step { margin: 0; color: var(--muted); font-size: .78rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+        .tech-next-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .tech-next-actions .tech-primary-button { white-space: normal; text-decoration: none; text-align: center; }
+        #work-order-ending-mileage { scroll-margin-top: 112px; }
+        .tech-ending-mileage-help { display: block; font-weight: 500; }
         .tech-helper { font-size: .85rem; }
         .tech-status { border: 1px solid var(--border); border-radius: 999px; padding: 4px 9px; background: var(--surface-2); color: var(--foreground); font-size: .78rem; font-weight: 700; }
         .tech-current-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 160px),1fr)); gap: 8px; margin: 0; }
@@ -922,8 +934,12 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
         <section id="current-work-order" className="tech-section" aria-labelledby="tech-work-title" style={{ ...card, ...pageWidth, marginTop: 12, display: "grid", gap: 10 }}>
           <div className="tech-panel-heading">
             <div className="tech-panel-copy">
-              <h2 id="tech-work-title" className="tech-step-title">{inProgress ? "Current Job" : isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}</h2>
-              <p className="tech-step-description">{inProgress ? "Log the work you did and enter ending mileage." : isFirstWorkOrderOfDay ? "Pick your first store and enter the current odometer reading." : "Pick your next store. Mileage carries over automatically."}</p>
+              {(inProgress ? canSubmitOwn : canStart) ? <p className="tech-next-step">Next step</p> : null}
+              <h2 id="tech-work-title" className="tech-step-title">{nextStep}</h2>
+              <p className="tech-step-description">{inProgress
+                ? canSubmitOwn ? "Keep working below, then enter ending mileage when you’re ready to finish." : "Review the current job details below."
+                : canStart ? isFirstWorkOrderOfDay ? "Choose your first store and enter the current odometer reading." : "Choose your next store. Your last ending mileage is carried over."
+                : "You can still review your job history below."}</p>
             </div>
             {inProgress || photoTargetId ? (
               <div className="tech-panel-actions">
@@ -945,6 +961,12 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                 </div>
               ) : (
                 <form action={startWorkOrderAction} style={{ display: "grid", gap: 10 }}>
+                  <dl className="tech-current-summary">
+                    <div><dt>Primary assigned store</dt><dd>{primaryStoreName ?? "None designated"}</dd></div>
+                    {suggestedStartingMileage !== null ? (
+                      <div><dt>Mileage carried from last job</dt><dd>{suggestedStartingMileage.toLocaleString("en-US")} mi</dd></div>
+                    ) : null}
+                  </dl>
                   <div className="maintenance-work-fields">
                     <label style={label}>
                       Destination Store (required)
@@ -1006,7 +1028,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                   ) : null}
 
                   <button className="tech-primary-button" type="submit" style={{ ...btnStartTime, width: "min(100%, 340px)" }}>
-                    {isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}
+                    {nextStep}
                   </button>
                 </form>
               )}
@@ -1014,9 +1036,15 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
           ) : (
             <>
               <dl className="tech-current-summary">
-                <div><dt>Store</dt><dd>{inProgress.location?.name ?? "—"}</dd></div>
+                <div><dt>Current store</dt><dd>{inProgress.location?.name ?? "—"}</dd></div>
                 <div><dt>Started</dt><dd>{fmtLocal(inProgress.startTime)}</dd></div>
+                <div><dt>Starting mileage</dt><dd>{inProgress.startingMileage === null ? "Not recorded" : `${inProgress.startingMileage.toLocaleString("en-US")} mi`}</dd></div>
               </dl>
+              {canSubmitOwn ? (
+                <div className="tech-next-actions">
+                  <a className="tech-primary-button" href="#work-order-ending-mileage" style={btnEndTime}>Finish Current Job</a>
+                </div>
+              ) : null}
 
               {canUpdateOwn && allowedLocations.some((l) => l.id !== inProgress.locationId) ? (
                 <TechnicianStoreSwitch action={changeActiveStoreAction} id={inProgress.id} locationId={inProgress.locationId}
@@ -1024,7 +1052,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                   labelStyle={label} inputStyle={input} buttonStyle={btnSaveEdit} />
               ) : null}
 
-              <h3 className="tech-finish-heading">Finish This Job</h3>
+              {canSubmitOwn ? <h3 className="tech-finish-heading">Finish This Job</h3> : null}
 
               {!canSubmitOwn ? (
                 <div style={{ fontSize: 14, opacity: 0.85 }}>You don’t have permission to end/submit your work orders.</div>
@@ -1041,18 +1069,23 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                     <label style={label}>
                       Ending Mileage (required)
                       <input
+                        id="work-order-ending-mileage"
                         name="endingMileage"
+                        aria-describedby={recoveredEndingMileage ? "work-order-ending-mileage-help" : undefined}
                         type="number"
                         min={0}
                         max={2147483647}
                         step={1}
                         inputMode="numeric"
-                        key={`${inProgress.id}:${workOrderCompletionMileage(inProgress, sp)}`}
-                        defaultValue={workOrderCompletionMileage(inProgress, sp)}
+                        key={`${inProgress.id}:${endingMileage}`}
+                        defaultValue={endingMileage}
                         placeholder="e.g. 12555"
                         style={input}
                         required
                       />
+                      {recoveredEndingMileage ? (
+                        <span id="work-order-ending-mileage-help" className="tech-helper tech-ending-mileage-help">Restored from your last attempt. It saves when you finish the job.</span>
+                      ) : null}
                     </label>
                   </div>
 
@@ -1064,6 +1097,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                       initialNotes={inProgress.notes ?? ""}
                       updatedAt={inProgress.updatedAt.toISOString()}
                       mode="complete"
+                      showStatusFirst
                       placeholder="What was done (optional)..."
                       style={{ ...textareaBase, minHeight: 110 }}
                     />

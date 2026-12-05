@@ -144,26 +144,18 @@ export default async function PrintInvoiceBatchPage({ searchParams }: { searchPa
   const autoExport = String(sp.autoExport ?? "").trim() === "1";
   const exportUrl = ids.length > 0 ? `/admin/invoices/passport-export?ids=${encodeURIComponent(ids.join(","))}` : "";
 
-  const invoices =
-    ids.length > 0
-      ? await prisma.invoice
-          .findMany({
-            where: { id: { in: ids } },
-            include: {
-              lines: { orderBy: { submittedAt: "asc" } },
-              store: { select: { corporationNumber: true, locationNumber: true } },
-            },
-          })
-          .then((rows) => rows.sort(compareInvoicesForPrint))
-      : await prisma.invoice.findMany({
-          where: { status: InvoiceStatus.DRAFT },
-          orderBy: { createdAt: "asc" },
-          take: 200,
-          include: {
-            lines: { orderBy: { submittedAt: "asc" } },
-            store: { select: { corporationNumber: true, locationNumber: true } },
-          },
-        }).then((rows) => rows.sort(compareInvoicesForPrint));
+  // Printing is read-only. The reviewed server action is the only batch issuance path.
+  if (!ids.length) redirect("/admin/invoices/review");
+  const invoices = await prisma.invoice.findMany({
+    where: { id: { in: ids } },
+    include: {
+      lines: { orderBy: { submittedAt: "asc" } },
+      store: { select: { corporationNumber: true, locationNumber: true } },
+    },
+  }).then((rows) => rows.sort(compareInvoicesForPrint));
+  if (invoices.some((invoice) => invoice.status === InvoiceStatus.DRAFT)) {
+    redirect("/admin/invoices/review");
+  }
 
   if (invoices.length === 0) {
     return (
@@ -181,27 +173,12 @@ export default async function PrintInvoiceBatchPage({ searchParams }: { searchPa
         >
           <div style={{ fontSize: 22, fontWeight: 900 }}>Invoice Batch Print</div>
           <div style={{ marginTop: 10, opacity: 0.85, lineHeight: 1.6 }}>
-            {ids.length > 0 ? (
-              <>
-                No invoices found for the provided <b>ids</b>.
-              </>
-            ) : (
-              <>
-                No invoices are currently in <b>DRAFT</b>.
-              </>
-            )}
+            No invoices found for the provided <b>ids</b>.
           </div>
         </div>
       </main>
     );
   }
-
-  // Mark DRAFT invoices as ISSUED when opening this print page
-  const now = new Date();
-  await prisma.invoice.updateMany({
-    where: { id: { in: invoices.map((i) => i.id) }, status: InvoiceStatus.DRAFT },
-    data: { status: InvoiceStatus.ISSUED, issuedAt: now },
-  });
 
   const templateStamp = "print-batch v2026-06-24c";
 

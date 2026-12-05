@@ -25,10 +25,10 @@ const {workOrderCompletionErrorPath} = require('../app/lib/work-order-completion
         <input name="id" type="hidden" value={props.workOrderId}/>
         <label>Ending Mileage<input key={props.workOrderId+':'+workOrderCompletionMileage({id:props.workOrderId,endingMileage:props.endingMileage},recovery)} name="endingMileage" type="number" required
           defaultValue={workOrderCompletionMileage({id:props.workOrderId,endingMileage:props.endingMileage},recovery)}/></label>
-        <label>Notes<WorkOrderNotes {...props} mode="complete"/></label>
+        <label>Notes<WorkOrderNotes {...props} mode="complete" showStatusFirst/></label>
         <button type="submit">End Work Order</button><button type="submit" formAction={action('day')}>End Day</button>
       </form></main>);`,loader:'tsx',resolveDir:process.cwd()},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"'}});
-  let row, failure=false, serverEdit=false;
+  let row, failure=false, serverEdit=false, holdNotes;
   const submissions=[];
   function reset(notes){row={id:'order-123',notes,updatedAt:new Date('2026-12-03T12:00:00Z'),status:'DRAFT',endingMileage:null,endTime:null,carryMileage:100};}
   const db={workOrder:{
@@ -48,6 +48,7 @@ const {workOrderCompletionErrorPath} = require('../app/lib/work-order-completion
       const request=route.request(),url=new URL(request.url());
       if(url.pathname==='/app.js')return route.fulfill({contentType:'text/javascript',body:bundle.outputFiles[0].text});
       if(url.pathname==='/api/maintenance/work-orders/notes'){
+        if(holdNotes) await holdNotes;
         const body=request.postDataJSON();const result=await saveWorkOrderNotes(db,row.id,body.notes,body.baseNotes);
         return route.fulfill({status:result.saved?200:409,json:result});
       }
@@ -68,7 +69,13 @@ const {workOrderCompletionErrorPath} = require('../app/lib/work-order-completion
     });
 
     reset('Checked oven.\nReplaced part.');await page.goto('http://completion.test/work-orders');
+    let releaseNotes;
+    holdNotes = new Promise(resolve => { releaseNotes = resolve; });
     await page.locator('textarea').fill('Checked oven.\nReplaced part.\nFinal inspection complete.');
+    await page.getByRole('status').filter({hasText:'Syncing notes'}).waitFor();
+    assert.equal(await page.getByText('Notes are up to date.', { exact: false }).count(),0);
+    releaseNotes();
+    holdNotes = undefined;
     await page.locator('[name=endingMileage]').fill('12555');
     await page.getByRole('button',{name:'End Work Order',exact:true}).click();
     await page.getByRole('heading',{name:'Work order ended'}).waitFor({timeout:10000}).catch(async error=>{console.log(JSON.stringify({row,submissions,errors,url:page.url(),body:await page.locator('body').innerText(),values:await page.locator('input,textarea').evaluateAll(nodes=>nodes.map(n=>({name:n.name,value:n.value})))}));throw error;});

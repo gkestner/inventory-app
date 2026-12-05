@@ -181,12 +181,12 @@ export default async function EmployeeHomePage() {
         {tickets.length === 0 ? (
           <p style={{ marginTop: 10, opacity: 0.8 }}>No recent tickets.</p>
         ) : (
-          <div style={{ marginTop: 10, overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
+          <div className="sp-scroll-table sp-card-table" role="region" aria-label="Employee order records" tabIndex={0} style={{ marginTop: 10, overflowX: "auto" }}>
+            <table role="table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead role="rowgroup">
+                <tr role="row">
                   {["Part", "Store", "Qty", "Status", "Created"].map((h) => (
-                    <th
+                    <th scope="col" role="columnheader"
                       key={h}
                       style={{
                         textAlign: "left",
@@ -201,14 +201,14 @@ export default async function EmployeeHomePage() {
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {tickets.map((t) => (
-                  <tr key={t.id}>
-                    <td style={{ padding: 8, borderBottom: border }}>{t.nameSnapshot}</td>
-                    <td style={{ padding: 8, borderBottom: border }}>{t.storeName}</td>
-                    <td style={{ padding: 8, borderBottom: border }}>{t.quantity}</td>
-                    <td style={{ padding: 8, borderBottom: border }}>{t.status}</td>
-                    <td style={{ padding: 8, borderBottom: border }}>
+                  <tr role="row" key={t.id}>
+                    <td role="cell" data-field="Part" data-wide-cell="true" style={{ padding: 8, borderBottom: border }}>{t.nameSnapshot}</td>
+                    <td role="cell" data-field="Store" style={{ padding: 8, borderBottom: border }}>{t.storeName}</td>
+                    <td role="cell" data-field="Quantity" style={{ padding: 8, borderBottom: border }}>{t.quantity}</td>
+                    <td role="cell" data-field="Status" style={{ padding: 8, borderBottom: border }}>{t.status}</td>
+                    <td role="cell" data-field="Created" style={{ padding: 8, borderBottom: border }}>
                       {new Date(t.createdAt).toLocaleString()}
                     </td>
                   </tr>

@@ -2427,7 +2427,7 @@ export default async function TemperatureDashboardPage({
           {recentAlerts.length === 0 ? (
             <div style={{ padding: 14, opacity: 0.8 }}>No high/low alerts yet.</div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div className="sp-scroll-table" role="region" aria-label="Temperature history readings" tabIndex={0} style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
                 <thead>
                   <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>

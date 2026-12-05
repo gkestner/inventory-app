@@ -1,3 +1,4 @@
+import styles from "../office-records.module.css";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
@@ -263,11 +264,11 @@ export default async function AdminWorkOrderChecklistsPage({ searchParams }: { s
     border: "1px solid rgba(220,60,60,0.35)",
     background: "rgba(220,60,60,0.12)",
   };
-  const areaGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 14 };
+  const areaGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: 14 };
   const createRowGrid: CSSProperties = { display: "grid", gridTemplateColumns: "1.9fr auto", gap: 10, alignItems: "end" };
 
   return (
-    <main style={shell}>
+    <main className={styles.screen} style={shell}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Work Order Checklists</h1>
         <Link href="/admin/work-orders" style={btn}>Back to Work Orders</Link>
@@ -290,7 +291,7 @@ export default async function AdminWorkOrderChecklistsPage({ searchParams }: { s
       <section style={card}>
         <form action={createCategoryAction} style={{ display: "grid", gap: 10 }}>
           <div style={{ fontSize: 16, fontWeight: 900 }}>New Main Category</div>
-          <div style={createRowGrid}>
+          <div className={styles.stack} style={createRowGrid}>
             <label style={label}>
               Category Name
               <input name="categoryLabel" placeholder="Example: Ice Machine" style={input} required />
@@ -312,7 +313,7 @@ export default async function AdminWorkOrderChecklistsPage({ searchParams }: { s
 
               <form action={createChecklistItemAction} style={{ display: "grid", gap: 10, marginBottom: 14 }}>
                 <input type="hidden" name="area" value={category.key} />
-                <div style={createRowGrid}>
+                <div className={styles.stack} style={createRowGrid}>
                   <label style={label}>
                     New Checklist Item
                     <input name="label" placeholder="Example: Check trap lid seal" style={input} required />

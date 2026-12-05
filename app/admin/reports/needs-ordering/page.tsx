@@ -1,3 +1,6 @@
+import InventoryQueueTabs from "@/app/components/inventory-queue/InventoryQueueTabs";
+import { queueRememberedFilters } from "@/app/components/inventory-queue/queue-filters";
+import { inventoryQueueScope } from "@/app/lib/inventory-queue-scope";
 import { inventoryTextSearchMatches } from "@/app/lib/inventory-search";
 import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import Link from "next/link";
@@ -191,7 +194,7 @@ export default async function NeedsOrderingReportPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { perms } = await requireReportView();
+  const { perms, session } = await requireReportView();
   const canEdit = perms.allowAll || hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]);
 
   const sp = await searchParams;
@@ -559,6 +562,10 @@ export default async function NeedsOrderingReportPage({
           ) : null}
         </div>
 
+        <InventoryQueueTabs current="ordering" scope={inventoryQueueScope(session.user)} search={q}
+          currentFilters={queueRememberedFilters("ordering", { focus, view: groupedBySupplier ? "supplier" : "table",
+            sortBy, sortDir, includeIgnored: includeIgnored ? "1" : undefined, includeOlderFlags: includeOlderFlags ? "1" : undefined })} />
+
         <div style={{ marginTop: 8, opacity: 0.85, lineHeight: 1.5 }}>
           Items where <code>on hand + pending orders &lt; minimum</code> are listed here. Only orders awaiting receipt or being added to inventory count; historical ordered totals do not. Items flagged from checkout as &quot;Need to order
           more&quot; are also included and highlighted in magenta when they are not already short. Use Ignore to hide
@@ -580,7 +587,8 @@ export default async function NeedsOrderingReportPage({
             defaultValue={q}
             placeholder="Search sku, item, part, supplier..."
             style={{
-              minWidth: 280,
+              minWidth: 0,
+              width: "min(100%, 340px)",
               padding: "10px 12px",
               borderRadius: 12,
               border: "1px solid rgba(128,128,128,0.25)",

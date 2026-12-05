@@ -552,7 +552,7 @@ export default async function AdminEquipmentTrackingPage({ searchParams }: { sea
         <div key={`${scopeKey}-${section.key}`}>
           <h3 style={sectionHeaderStyle}>{section.title}</h3>
 
-          <div style={{ overflowX: "auto" }}>
+          <div className="sp-scroll-table" role="region" aria-label="Equipment records" tabIndex={0} style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr>

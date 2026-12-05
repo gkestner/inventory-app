@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 
 import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
@@ -12,7 +12,7 @@ import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import { InvoiceStatus, InvoiceVendor, Permission, PartsCheckoutStatus, Role, Prisma } from "@prisma/client";
 import InvoiceSelectionWiring from "./InvoiceSelectionWiring";
 
-import { createInvoicesForWindow, refreshOpenTicketCostSnapshots } from "./actions";
+import { refreshOpenTicketCostSnapshots } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -134,12 +134,6 @@ function parseLastInvoiceBatchCookie(raw: string | undefined): LastInvoiceBatch 
   }
 }
 
-function isNextRedirectError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const digest = (error as { digest?: unknown }).digest;
-  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
-}
-
 async function inferLastGeneratedBatch(args: { userId?: string | null }): Promise<{ ids: string[]; createdAt: string } | null> {
   const latest = await prisma.invoice.findFirst({
     where: {
@@ -179,18 +173,6 @@ async function inferLastGeneratedBatch(args: { userId?: string | null }): Promis
   };
 }
 
-function safeReturnToPathFromReferer(referer: string | null): string {
-  if (!referer) return "/admin/invoices";
-  try {
-    const u = new URL(referer);
-    const path = `${u.pathname}${u.search}`;
-    return path.startsWith("/") ? path : "/admin/invoices";
-  } catch {
-    return "/admin/invoices";
-  }
-}
-
-type CreateInvoicesResult = Awaited<ReturnType<typeof createInvoicesForWindow>>;
 
 type VendorTaxSettings = {
   vendor: InvoiceVendor;
@@ -861,80 +843,6 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
     redirect(`/admin/invoices?refreshed=${result.updated}`);
   }
 
-  async function generateInvoicesAction(formData: FormData) {
-    "use server";
-    await requireInvoicesView();
-
-    const cookieStore = await cookies();
-
-    const buildReturnTo = (message: string) => {
-      const vendorParam = String(formData.get("vendor") ?? "SUCCESS_PLUS").trim().toUpperCase() === "AMERICAN_PLUS" ? "AMERICAN_PLUS" : "SUCCESS_PLUS";
-      const fromParam = String(formData.get("from") ?? "").trim();
-      const toParam = String(formData.get("to") ?? "").trim();
-      const invoiceDateParam = String(formData.get("invoiceDate") ?? "").trim();
-      const qp = new URLSearchParams();
-      qp.set("vendor", vendorParam);
-      if (fromParam) qp.set("from", fromParam);
-      if (toParam) qp.set("to", toParam);
-      if (invoiceDateParam) qp.set("invoiceDate", invoiceDateParam);
-      if (message) qp.set("err", message);
-      return `/admin/invoices?${qp.toString()}`;
-    };
-
-    const vendor =
-      String(formData.get("vendor") ?? "SUCCESS_PLUS").trim().toUpperCase() === "AMERICAN_PLUS"
-        ? ("AMERICAN_PLUS" as const)
-        : ("SUCCESS_PLUS" as const);
-
-    const fromStr = String(formData.get("from") ?? "").trim();
-    const toStr = String(formData.get("to") ?? "").trim();
-    const invoiceDateStr = String(formData.get("invoiceDate") ?? "").trim();
-
-    const from = parseDateOnlyToDate(fromStr, false);
-    const to = parseDateOnlyToDate(toStr, true);
-    if (from && to && from > to) throw new Error("From date must be on or before To date");
-
-    const invoiceDate = invoiceDateStr ? new Date(invoiceDateStr) : new Date();
-    if (Number.isNaN(invoiceDate.getTime())) throw new Error("Invalid invoice date");
-
-    try {
-      const res: CreateInvoicesResult = await createInvoicesForWindow({
-        vendor: vendor === "AMERICAN_PLUS" ? InvoiceVendor.AMERICAN_PLUS : InvoiceVendor.SUCCESS_PLUS,
-        periodStart: from,
-        periodEnd: to,
-        invoiceDate,
-        createdByUserId: session?.user?.id ?? null,
-      });
-
-      revalidatePath("/admin/invoices");
-
-      const ids =
-        (res as unknown as { results?: unknown[] } | null)?.results
-          ?.map((r) => {
-            const rr = r as Record<string, unknown>;
-            return typeof rr.invoiceId === "string" ? rr.invoiceId : "";
-          })
-          .filter((x) => x.length > 0) ?? [];
-
-      if (ids.length > 0) {
-        cookieStore.set(LAST_INVOICE_BATCH_COOKIE, JSON.stringify({ ids, createdAt: new Date().toISOString() }), {
-          httpOnly: true,
-          sameSite: "lax",
-          path: "/",
-        });
-        redirect(`/admin/invoices/print-batch?ids=${encodeURIComponent(ids.join(","))}&autoExport=1`);
-      }
-
-      cookieStore.delete(LAST_INVOICE_BATCH_COOKIE);
-      const h = await headers();
-      redirect(safeReturnToPathFromReferer(h.get("referer")));
-    } catch (error) {
-      if (isNextRedirectError(error)) throw error;
-      cookieStore.delete(LAST_INVOICE_BATCH_COOKIE);
-      redirect(buildReturnTo(getErrorMessage(error)));
-    }
-  }
-
   async function undoLastGeneratedAction(formData: FormData) {
     "use server";
     await requireInvoicesView();
@@ -1392,13 +1300,13 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
           </div>
         </div>
 
-        {/* Generate invoices */}
+        {/* Review invoices before generation */}
         <div style={{ marginTop: 12, border, borderRadius: 14, background: surface, padding: 12 }}>
-          <div style={{ fontWeight: 900, marginBottom: 6 }}>Generate invoices</div>
+          <div style={{ fontWeight: 900, marginBottom: 6 }}>Review before generating invoices</div>
           <div style={{ fontSize: 12, opacity: 0.8 }}>
-            Ready entries in window: <b>{readyTotal}</b> ({readyTotal - pendingManualInvoices.length} checkout ticket
+            Checkout and manual entries in window: <b>{readyTotal}</b> ({readyTotal - pendingManualInvoices.length} checkout ticket
             {readyTotal - pendingManualInvoices.length === 1 ? "" : "s"}, {pendingManualInvoices.length} manual invoice
-            {pendingManualInvoices.length === 1 ? "" : "s"}) • Vendor format: <b>{vendorLabel(vendor)}</b>
+            {pendingManualInvoices.length === 1 ? "" : "s"}) • Vendor format: <b>{vendorLabel(vendor)}</b>. The batch review also includes previously generated drafts that are still pending.
           </div>
 
           {openTicketsBeforeWindowCount > 0 ? (
@@ -1598,7 +1506,7 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
           </div>
 
           <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
-            <form id="invoice-generation" action={generateInvoicesAction} style={{ display: "grid", gap: 10 }}>
+            <form id="invoice-generation" method="get" action="/admin/invoices/review" style={{ display: "grid", gap: 10 }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end", width: "100%", minWidth: 0 }}>
                 <label style={{ ...controlLabel, flex: "0 1 220px", minWidth: 0 }}>
                   Vendor
@@ -1629,14 +1537,14 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
                 </label>
 
                 <div style={{ flex: "1 1 220px", display: "flex", justifyContent: "flex-end" }}>
-                  <button type="submit" style={btnPrimary} disabled={readyTotal === 0}>
-                    Generate invoices for window
+                  <button type="submit" style={btnPrimary}>
+                    Review invoice batch
                   </button>
                 </div>
               </div>
 
               <div style={{ fontSize: 12, opacity: 0.8 }}>
-                Submitted checkouts and manual invoices are immediately ready. Leave dates blank to generate from <b>all pending entries</b>, or set dates to filter the window. Entries for the same store and vendor are combined. Manual lines keep their stored line tax while inventory lines use the configured vendor tax, so manual charges are not taxed twice. Batch printing marks them <b>ISSUED</b>.
+                Submitted checkouts and manual invoices are immediately ready. Leave dates blank to review <b>all pending entries</b>, or set dates to filter the window. Entries for the same store and vendor are combined. Manual lines keep their stored line tax while inventory lines use the configured vendor tax, so manual charges are not taxed twice. Confirming the reviewed batch marks invoices <b>ISSUED</b>; printing is read-only.
               </div>
             </form>
           </div>

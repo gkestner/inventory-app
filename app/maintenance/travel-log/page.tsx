@@ -366,7 +366,7 @@ export default async function MaintenanceTravelLogPage({
         </div>
       </div>
 
-      <div style={{ ...card, overflowX: "auto" }}>
+      <div className="sp-scroll-table" role="region" aria-label="Travel log entries" tabIndex={0} style={{ ...card, overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>

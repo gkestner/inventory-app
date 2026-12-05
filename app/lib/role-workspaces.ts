@@ -24,7 +24,7 @@ export function getOfficeActions(perms: LoadedPermissions): RoleHomeAction[] {
   const actions: RoleHomeAction[] = [];
   if (hasAnyPermission(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS])) {
     actions.push(
-      { label: "Needs Ordering", href: "/admin/reports/needs-ordering", detail: "Review shortages and see what needs to be ordered.", icon: "list", primary: true },
+      { label: "Inventory Queue", href: "/admin/reports/needs-ordering", detail: "Needs Ordering, arrived parts, and alerts in one place.", icon: "list", primary: true },
       { label: "Receive Inventory", href: "/admin/inventory-receiving", detail: hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]) ? "Check arriving parts against orders and update stock." : "View arrivals and their receiving status.", icon: "box" },
       { label: "Order History", href: "/admin/inventory-orders", detail: "Look up earlier orders and track open orders.", icon: "clock" },
     );

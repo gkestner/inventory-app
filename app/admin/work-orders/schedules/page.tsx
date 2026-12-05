@@ -1,3 +1,4 @@
+import styles from "../office-records.module.css";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -162,7 +163,7 @@ export default async function WorkOrderSchedulesPage() {
     : [];
 
   return (
-    <main style={{ padding: 16 }}>
+    <main className={styles.screen} style={{ padding: 16 }}>
       <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Work Order PM Scheduler</h1>
@@ -179,27 +180,27 @@ export default async function WorkOrderSchedulesPage() {
         <section style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12, background: "var(--surface)" }}>
           <h2 style={{ marginTop: 0 }}>Add PM Schedule</h2>
           <form action={createScheduleAction} style={{ display: "grid", gap: 10 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-              <input name="title" placeholder="Schedule title" required />
-              <select name="locationId" required defaultValue={locations[0]?.id ?? ""}>
+            <div className={styles.stack} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+              <input name="title" aria-label="Schedule title" placeholder="Schedule title" required />
+              <select name="locationId" aria-label="Location" required defaultValue={locations[0]?.id ?? ""}>
                 {locations.map((l: any) => (
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
               </select>
-              <select name="defaultUserId" defaultValue="">
+              <select name="defaultUserId" aria-label="Assigned user" defaultValue="">
                 <option value="">Assign at generation time</option>
                 {users.map((u: any) => (
                   <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
                 ))}
               </select>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: 10 }}>
+            <div className={styles.stack} style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: 10 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
                 <span style={{ whiteSpace: "nowrap" }}>Repeat every</span>
                 <input name="intervalDays" type="number" min={1} defaultValue={30} style={{ width: 90 }} />
                 <span style={{ whiteSpace: "nowrap" }}>days</span>
               </label>
-              <input name="description" placeholder="Optional description" />
+              <input name="description" aria-label="Description" placeholder="Optional description" />
             </div>
             <button type="submit" style={{ width: 200, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border)", fontWeight: 800 }}>
               Save Schedule
@@ -207,49 +208,27 @@ export default async function WorkOrderSchedulesPage() {
           </form>
         </section>
 
-        <section style={{ border: "1px solid var(--border)", borderRadius: 12, background: "var(--surface)", overflow: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                {[
-                  "Title",
-                  "Location",
-                  "Assigned User",
-                  "Interval (days)",
-                  "Next Due",
-                  "Last Generated",
-                  "Active",
-                ].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: 10, borderBottom: "1px solid var(--border)" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {schedules.map((s: any) => (
-                <tr key={s.id}>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{s.title}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{s.location?.name ?? "-"}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>
-                    {s.defaultUser ? `${s.defaultUser.name} (${s.defaultUser.email})` : "-"}
-                  </td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{s.intervalDays}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{new Date(s.nextDueAt).toLocaleString()}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>
-                    {s.lastGeneratedAt ? new Date(s.lastGeneratedAt).toLocaleString() : "-"}
-                  </td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{s.active ? "Yes" : "No"}</td>
-                </tr>
-              ))}
-              {schedules.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ padding: 12, opacity: 0.75 }}>
-                    No schedules yet.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </section>
+        {schedules.length ? (
+          <ul className={styles.records} aria-label="PM schedules">
+            {schedules.map((schedule: typeof schedules[number]) => (
+              <li className={styles.record} key={schedule.id}>
+                <div className={styles.recordHeader}>
+                  <div>
+                    <span className={styles.badge}>{schedule.active ? "Active" : "Inactive"}</span>
+                    <h2>{schedule.title}</h2>
+                    <p>{schedule.location?.name ?? "—"}</p>
+                  </div>
+                </div>
+                <dl className={styles.facts}>
+                  <div><dt>Next due</dt><dd>{new Date(schedule.nextDueAt).toLocaleString()}</dd></div>
+                  <div><dt>Repeat interval</dt><dd>{schedule.intervalDays} days</dd></div>
+                  <div><dt>Assigned user</dt><dd>{schedule.defaultUser ? `${schedule.defaultUser.name} (${schedule.defaultUser.email})` : "—"}</dd></div>
+                  <div><dt>Last generated</dt><dd>{schedule.lastGeneratedAt ? new Date(schedule.lastGeneratedAt).toLocaleString() : "—"}</dd></div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : <p className={styles.empty}>No schedules yet.</p>}
       </div>
     </main>
   );

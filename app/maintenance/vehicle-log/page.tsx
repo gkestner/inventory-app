@@ -308,10 +308,10 @@ export default async function MaintenanceVehicleLogPage() {
 
       <section style={card}>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>My Recent Entries</h2>
-        <div style={{ overflowX: "auto", marginTop: 10 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead>
-              <tr>
+        <div className="sp-scroll-table sp-card-table" role="region" aria-label="Vehicle service entries" tabIndex={0} style={{ overflowX: "auto", marginTop: 10 }}>
+          <table role="table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead role="rowgroup">
+              <tr role="row">
                 {[
                   "Date",
                   "Vehicle",
@@ -319,27 +319,27 @@ export default async function MaintenanceVehicleLogPage() {
                   "Odometer",
                   "Description",
                 ].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>
+                  <th scope="col" role="columnheader" key={h} style={{ textAlign: "left", padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {recentMine.map((r) => (
-                <tr key={r.id}>
-                  <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{fmtLocal(r.serviceAt)}</td>
-                  <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>
+                <tr role="row" key={r.id}>
+                  <td role="cell" data-field="Date" style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{fmtLocal(r.serviceAt)}</td>
+                  <td role="cell" data-field="Vehicle" data-wide-cell="true" style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>
                     {r.vehicle.name}{r.vehicle.vinNumber ? ` (VIN: ${r.vehicle.vinNumber})` : ""}
                   </td>
-                  <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{r.serviceType ?? "General"}</td>
-                  <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{r.odometer ?? "-"}</td>
-                  <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{r.description}</td>
+                  <td role="cell" data-field="Service type" style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{r.serviceType ?? "General"}</td>
+                  <td role="cell" data-field="Odometer" style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{r.odometer ?? "-"}</td>
+                  <td role="cell" data-field="Description" data-wide-cell="true" style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{r.description}</td>
                 </tr>
               ))}
               {recentMine.length === 0 ? (
-                <tr>
-                  <td colSpan={5} style={{ padding: 12, opacity: 0.75 }}>
+                <tr role="row">
+                  <td role="cell" colSpan={5} style={{ padding: 12, opacity: 0.75 }}>
                     No entries yet.
                   </td>
                 </tr>

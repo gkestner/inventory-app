@@ -12,7 +12,8 @@ const { Permission } = require("@prisma/client");
 
 const site = "https://accounting-fixture.local";
 const css = fs.readFileSync("app/globals.css", "utf8").replace('@import "tailwindcss";', "")
-  + fs.readFileSync("app/admin/accounting/accounting.module.css", "utf8").replace(/:global\((html(?:[^()]|:not\([^()]*\))*)\)/g, "$1");
+  + fs.readFileSync("app/admin/accounting/accounting.module.css", "utf8").replace(/:global\((html(?:[^()]|:not\([^()]*\))*)\)/g, "$1")
+  + fs.readFileSync("app/admin/invoices/review/review.module.css", "utf8");
 const date = new Date("2026-10-14T14:00:00Z");
 const lastBatchId = "invoice-fixture-1";
 const work = [
@@ -86,6 +87,15 @@ const loaded = () => {
     "./accounting.module.css": { __esModule: true, default: classes },
     "./actions": { createInvoicesForWindow: invoiceActions, refreshOpenTicketCostSnapshots: invoiceActions },
     "./InvoiceSelectionWiring": () => null,
+    "./review.module.css": { __esModule: true, default: classes },
+    "../actions": {
+      createInvoicesForWindow: invoiceActions,
+      reviewInvoicesForWindow: async () => ({
+        fingerprint: "f".repeat(64),
+        groups: [{ storeId: "one", storeName: "Sample Store A", storeNumber: "01", vendor: "AMERICAN_PLUS",
+          invoiceDate: date, checkoutCount: 2, draftCount: 1, hasExistingDraft: true, generatedDraftCount: 0, subtotal: 4200, tax: 420, total: 4620 }],
+      }),
+    },
   };
   Module._load = function (name, ...args) {
     return Object.hasOwn(mock, name) ? mock[name] : original.call(this, name, ...args);
@@ -94,6 +104,7 @@ const loaded = () => {
     return {
       AccountingPage: require("../app/admin/accounting/page").default,
       InvoicePage: require("../app/admin/invoices/page").default,
+      ReviewPage: require("../app/admin/invoices/review/page").default,
       Print: require("../app/admin/work-orders/print/route").GET,
       WorkSelection: require("../app/admin/accounting/work-order-selection").default,
     };
@@ -106,7 +117,7 @@ function findProps(node, component) {
 }
 
 async function main() {
-  const { AccountingPage, InvoicePage, Print, WorkSelection } = loaded();
+  const { AccountingPage, InvoicePage, ReviewPage, Print, WorkSelection } = loaded();
   const bundle = await build({
     stdin: { contents: `
       import React, { useEffect } from "react";
@@ -138,13 +149,13 @@ async function main() {
   currentPermissions = new Set([Permission.ADMIN_VIEW_ITEMS]);
   const reportsOnly = renderToString(await AccountingPage({}));
   assert.match(reportsOnly, /Location Charges/);
-  assert.doesNotMatch(reportsOnly, /Find a work order|Generate Invoices|Travel Log/);
+  assert.doesNotMatch(reportsOnly, /Find a work order|Review Invoice Batch|Travel Log/);
   assert.equal(queryReads, 0);
   currentPermissions = new Set([Permission.ADMIN_VIEW_WORK_ORDERS]);
   const workOnly = renderToString(await AccountingPage({}));
   assert.match(workOnly, /Find a work order/);
   assert.match(workOnly, /Mileage &amp; Labor/);
-  assert.doesNotMatch(workOnly, /Generate Invoices|Location Charges/);
+  assert.doesNotMatch(workOnly, /Review Invoice Batch|Location Charges/);
   currentPermissions = new Set([Permission.ADMIN_VIEW_WORK_ORDERS, Permission.ADMIN_EDIT_ITEMS]);
 
   const executablePath = [process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, "/tmp/chromium", "/usr/bin/chromium"]
@@ -168,6 +179,8 @@ async function main() {
           let content;
           if (url.pathname === "/admin/invoices") {
             content = renderToString(await InvoicePage({ searchParams }));
+          } else if (url.pathname === "/admin/invoices/review") {
+            content = renderToString(await ReviewPage({ searchParams }));
           } else {
             assert.equal(url.pathname, "/admin/accounting");
             const screen = await AccountingPage({ searchParams });
@@ -260,9 +273,22 @@ async function main() {
       assert.match(await page.locator("#invoice-pending").textContent(), /Pending manual invoices/);
       assert(invoiceReads.some((where) => where.vendorSnapshot === "AMERICAN_PLUS" && where.createdAt?.gte));
       await page.goBack();
-      await page.getByRole("link", { name: "Generate Invoices", exact: true }).click();
-      assert.equal(await page.locator("#invoice-generation select[name=vendor]").inputValue(), "AMERICAN_PLUS");
-      assert.equal(await page.locator("#invoice-generation input[name=from]").inputValue(), "2026-10-01");
+      await page.getByRole("link", { name: "Review Invoice Batch", exact: true }).click();
+      assert.equal(new URL(page.url()).pathname, "/admin/invoices/review");
+      assert.equal(new URL(page.url()).searchParams.get("locationId"), null);
+      assert.equal(await page.locator('select[name="vendor"]').inputValue(), "AMERICAN_PLUS");
+      assert.equal(await page.locator('input[name="from"]').inputValue(), "2026-10-01");
+      assert.equal(await page.locator('input[name="to"]').inputValue(), "2026-10-31");
+      assert(await page.getByRole("heading", { name: "#01 Sample Store A" }).isVisible());
+      assert(await page.getByText("$46.20", { exact: true }).first().isVisible());
+      assert(await page.getByRole("button", { name: "Generate Reviewed Batch", exact: true }).isVisible());
+      if (width === 768 && process.env.INVOICE_REVIEW_FIXTURE_SCREENSHOT) {
+        await page.evaluate(() => {
+          document.documentElement.style.setProperty("--font-sora-sans", "system-ui");
+          document.documentElement.setAttribute("data-theme", "light");
+        });
+        await page.screenshot({ path: process.env.INVOICE_REVIEW_FIXTURE_SCREENSHOT, fullPage: true });
+      }
       await page.goBack();
       await page.getByRole("link", { name: "Undo Last Generated", exact: true }).click();
       assert.equal(new URL(page.url()).hash, "#invoice-last-batch");
@@ -275,7 +301,7 @@ async function main() {
       assert.match(await page.locator("#invoice-history").textContent(), /Sample Store A/);
       await page.goto(site + "/admin/accounting?from=2026-11-01&to=2026-10-01");
       assert(await page.getByRole("alert").isVisible());
-      assert.equal(await page.getByRole("link", { name: "Generate Invoices", exact: true }).count(), 0);
+      assert.equal(await page.getByRole("link", { name: "Review Invoice Batch", exact: true }).count(), 0);
       assert.deepEqual(errors, []);
       await page.close();
     }

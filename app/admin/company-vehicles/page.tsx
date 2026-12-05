@@ -641,7 +641,7 @@ export default async function AdminCompanyVehiclesPage() {
 
       <section style={card}>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>Reminder Status</h2>
-        <div style={{ overflowX: "auto", marginTop: 10 }}>
+        <div className="sp-scroll-table" role="region" aria-label="Company vehicle reminders" tabIndex={0} style={{ overflowX: "auto", marginTop: 10 }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
               <tr>
@@ -685,7 +685,7 @@ export default async function AdminCompanyVehiclesPage() {
 
       <section style={card}>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>Recent Company Vehicle Service Logs</h2>
-        <div style={{ overflowX: "auto", marginTop: 10 }}>
+        <div className="sp-scroll-table" role="region" aria-label="Recent vehicle service" tabIndex={0} style={{ overflowX: "auto", marginTop: 10 }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
               <tr>

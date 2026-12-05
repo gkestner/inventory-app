@@ -218,8 +218,8 @@ export default async function AccountingPage({ searchParams }: { searchParams?: 
             </div>
             {dateRange.error ? null : (
               <div className={styles.invoiceActions}>
-                <Link className={`${styles.button} ${styles.primary}`} href={href("/admin/invoices", invoiceQuery, "invoice-generation")}>
-                  Generate Invoices
+                <Link className={`${styles.button} ${styles.primary}`} href={href("/admin/invoices/review", invoiceQuery)}>
+                  Review Invoice Batch
                 </Link>
                 <Link className={`${styles.button} ${styles.outlineAccent}`} href={href("/admin/invoices", invoiceQuery, "invoice-last-batch")}>
                   Undo Last Generated

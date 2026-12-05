@@ -1,8 +1,7 @@
 // app/admin/invoices/actions.ts
-"use server";
-
 import { prisma } from "@/app/lib/prisma";
-import { InvoiceStatus, InvoiceVendor, PartsCheckoutStatus } from "@prisma/client";
+import { InvoiceStatus, InvoiceVendor, PartsCheckoutStatus, Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
 
 /**
  * Safe expression evaluator:
@@ -440,9 +439,9 @@ type InvoiceVendorConfigRowPartial = {
   partsUpchargePct?: unknown;
 };
 
-function getInvoiceVendorConfigClient() {
+function getInvoiceVendorConfigClient(db: Pick<Prisma.TransactionClient, "invoiceVendorConfig">) {
   // Avoid prisma-as-any. Keep unknown + safe runtime checks.
-  const p = prisma as unknown as { invoiceVendorConfig?: unknown };
+  const p = db as unknown as { invoiceVendorConfig?: unknown };
   const model = p.invoiceVendorConfig;
   if (!model || !isRecord(model)) return null;
 
@@ -455,7 +454,9 @@ function getInvoiceVendorConfigClient() {
 }
 
 export async function loadVendorPricingAndTaxConfig(
-  vendor: InvoiceVendor
+  vendor: InvoiceVendor,
+  db: Pick<Prisma.TransactionClient, "invoiceVendorConfig"> = prisma,
+  strict = false,
 ): Promise<{
   vendor: InvoiceVendor;
   taxRatePct: number;
@@ -463,7 +464,7 @@ export async function loadVendorPricingAndTaxConfig(
   partsUpchargePct: number;
   partsPriceFormula: string;
 }> {
-  const client = getInvoiceVendorConfigClient();
+  const client = getInvoiceVendorConfigClient(db);
   if (!client) return { vendor, ...DEFAULTS };
 
   // Try full schema first
@@ -489,7 +490,8 @@ export async function loadVendorPricingAndTaxConfig(
       partsUpchargePct: toNumberLoose(row.partsUpchargePct ?? DEFAULTS.partsUpchargePct),
       partsPriceFormula: String((row.partsPriceFormula as string | undefined) || DEFAULTS.partsPriceFormula),
     };
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     // Fall back to older schema (no formula fields)
     try {
       const rowU = await client.findUnique({
@@ -542,497 +544,235 @@ function effectiveTicketVendor(ticket: { vendorSnapshot?: unknown; item?: { vend
   return normalizeVendor(ticket.vendorSnapshot ?? ticket.item?.vendor);
 }
 
-export async function createInvoicesForWindow(args: {
+type BatchFilters = {
   vendor: InvoiceVendor;
   periodStart?: Date | null;
   periodEnd?: Date | null;
   invoiceDate: Date;
-  createdByUserId?: string | null;
-}): Promise<{ results: Array<{ storeId: string; invoiceId?: string; created?: boolean; reason?: string }> }> {
-  // IMPORTANT behavior:
-  // - If admin selects AMERICAN_PLUS: only invoice AMERICAN_PLUS tickets
-  // - If admin selects SUCCESS_PLUS: invoice BOTH vendors based on ticket.vendorSnapshot
-  //   (this is what allows "american plus" labeled items to generate American Plus invoices automatically)
-  const requestedVendor = normalizeVendor(args.vendor);
+};
 
-  const periodStart = args.periodStart ? new Date(args.periodStart) : null;
-  const periodEnd = args.periodEnd ? new Date(args.periodEnd) : null;
+const checkoutSelect = {
+  id: true, storeId: true, storeName: true, quantity: true, taxableSnapshot: true,
+  costSnapshot: true, skuSnapshot: true, partNumberSnapshot: true, nameSnapshot: true, vendorSnapshot: true,
+  createdAt: true, item: { select: { vendor: true } },
+} satisfies Prisma.PartsCheckoutTicketSelect;
+
+type Checkout = Prisma.PartsCheckoutTicketGetPayload<{ select: typeof checkoutSelect }>;
+type VendorConfig = Awaited<ReturnType<typeof loadVendorPricingAndTaxConfig>>;
+
+async function buildCheckoutLine(ticket: Checkout, config: VendorConfig) {
+  const cost = Math.max(0, toNumberLoose(ticket.costSnapshot));
+  const quantity = Math.max(0, toNumberLoose(ticket.quantity));
+  const unitPrice = round2(await evaluatePartsPriceFormula(config.partsPriceFormula, {
+    cost, partsUpchargePct: config.partsUpchargePct,
+  }));
+  const lineSubtotal = round2(unitPrice * quantity);
+  const taxable = Boolean(ticket.taxableSnapshot);
+  const lineTax = taxable ? round2(await evaluateTaxFormula(config.taxFormula, {
+    lineSubtotal, taxRatePct: config.taxRatePct, quantity, unitPrice,
+  })) : 0;
+  return {
+    checkoutId: ticket.id, submittedAt: ticket.createdAt, sku: ticket.skuSnapshot,
+    partNumber: ticket.partNumberSnapshot ?? null, name: ticket.nameSnapshot,
+    quantity, unitPrice, taxable, lineSubtotal, lineTax, lineTotal: round2(lineSubtotal + lineTax),
+  };
+}
+
+function reviewChanged() {
+  return new Error("The invoice batch changed after your review. Check the updated details before generating.");
+}
+
+function validatedBatchFilters(args: BatchFilters) {
+  const vendor = normalizeVendor(args.vendor);
+  const from = args.periodStart ? new Date(args.periodStart) : null;
+  const to = args.periodEnd ? new Date(args.periodEnd) : null;
   const invoiceDate = new Date(args.invoiceDate);
+  if ([from, to, invoiceDate].some((date) => date && !Number.isFinite(date.getTime()))) {
+    throw new Error("Invalid invoice dates.");
+  }
+  if (from && to && from > to) throw new Error("From date must be on or before Through date.");
+  return { vendor, from, to, invoiceDate };
+}
 
-  if (periodStart && Number.isNaN(periodStart.getTime())) {
-    throw new Error("Invalid periodStart");
-  }
-  if (periodEnd && Number.isNaN(periodEnd.getTime())) {
-    throw new Error("Invalid periodEnd");
-  }
-  if (Number.isNaN(invoiceDate.getTime())) {
-    throw new Error("Invalid invoiceDate");
-  }
-
-  if (periodStart && periodEnd && periodStart > periodEnd) {
-    throw new Error("periodStart must be on or before periodEnd");
-  }
-
-  // Manual invoice submissions are already stored as DRAFT invoices. They remain
-  // pending until this normal generation flow sends them through batch print,
-  // which marks them ISSUED. A manual invoice is identified by having lines but
-  // no inventory checkout attached to any line.
-  const pendingManualInvoices = await prisma.invoice.findMany({
-    where: {
-      status: InvoiceStatus.DRAFT,
-      ...(requestedVendor === InvoiceVendor.AMERICAN_PLUS
-        ? { vendor: InvoiceVendor.AMERICAN_PLUS }
-        : {}),
-      ...(periodStart || periodEnd
-        ? {
-            createdAt: {
-              ...(periodStart ? { gte: periodStart } : {}),
-              ...(periodEnd ? { lte: periodEnd } : {}),
-            },
-          }
-        : {}),
-      lines: {
-        some: {},
-        every: { checkoutId: null },
+/** One source of truth for both the read-only review and the write transaction.
+ * Success Plus mode historically batches both vendors; American Plus limits to its own entries. */
+async function planInvoiceBatch(args: BatchFilters, db: Prisma.TransactionClient) {
+  const { vendor, from, to, invoiceDate } = validatedBatchFilters(args);
+  const dates = from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {};
+  const [existingDrafts, allCheckouts] = await Promise.all([
+    db.invoice.findMany({
+      where: {
+        status: InvoiceStatus.DRAFT, ...(vendor === InvoiceVendor.AMERICAN_PLUS ? { vendor } : {}), ...dates,
+        lines: { some: {} },
       },
-    },
-    orderBy: [{ createdAt: "asc" }, { storeName: "asc" }],
-    take: 5000,
-    select: { id: true, storeId: true, vendor: true },
-  });
+      orderBy: [{ createdAt: "asc" }, { storeName: "asc" }, { id: "asc" }],
+      take: 5000,
+      select: {
+        id: true, storeId: true, storeName: true, storeNumber: true, vendor: true, invoiceDate: true,
+        lines: {
+          select: {
+            id: true, checkoutId: true, sku: true, partNumber: true, name: true, quantity: true, unitPrice: true,
+            checkout: { select: { id: true, invoiceId: true, status: true } },
+            taxable: true, submittedAt: true, lineSubtotal: true, lineTax: true, lineTotal: true,
+          },
+          orderBy: { id: "asc" },
+        },
+      },
+    }),
+    db.partsCheckoutTicket.findMany({
+      where: { status: PartsCheckoutStatus.OPEN, invoicedAt: null, voidedAt: null, ...dates },
+      select: checkoutSelect,
+      orderBy: [{ storeName: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      take: 20000,
+    }),
+  ]);
+  // Keep historical cap-before-routing behavior for American Plus.
+  const tickets = vendor === InvoiceVendor.AMERICAN_PLUS
+    ? allCheckouts.filter((ticket) => effectiveTicketVendor(ticket) === vendor)
+    : allCheckouts;
+  type ExistingDraft = typeof existingDrafts[number];
+  type GroupSource = { storeId: string; vendor: InvoiceVendor; drafts: ExistingDraft[]; tickets: Checkout[] };
+  const groups = new Map<string, GroupSource>();
+  function group(storeId: string, entryVendor: InvoiceVendor): GroupSource {
+    const key = `${storeId}::${entryVendor}`;
+    let value = groups.get(key);
+    if (!value) {
+      value = { storeId, vendor: entryVendor, drafts: [], tickets: [] };
+      groups.set(key, value);
+    }
+    return value;
+  }
+  for (const draft of existingDrafts) {
+    if (draft.lines.some((line) => line.checkoutId && (line.checkout?.invoiceId !== draft.id || line.checkout?.status !== PartsCheckoutStatus.INVOICED))) {
+      throw new Error(`${draft.storeName}: reconcile the checkout links on a pending draft before generating this batch.`);
+    }
+    group(draft.storeId, draft.vendor).drafts.push(draft);
+  }
+  for (const ticket of tickets) group(ticket.storeId, effectiveTicketVendor(ticket)).tickets.push(ticket);
 
-  const manualResults = pendingManualInvoices.map((invoice) => ({
-    storeId: invoice.storeId,
-    invoiceId: invoice.id,
-    created: true,
-    reason: undefined as string | undefined,
+  const configs = new Map(await Promise.all(
+    [...new Set(tickets.map(effectiveTicketVendor))].map(async (entryVendor) =>
+      [entryVendor, await loadVendorPricingAndTaxConfig(entryVendor, db, true)] as const),
+  ));
+  const locations = tickets.length ? await db.location.findMany({
+    where: { id: { in: [...new Set(tickets.map((ticket) => ticket.storeId))] } },
+    select: { id: true, name: true, locationNumber: true },
+  }) : [];
+  const locationById = new Map(locations.map((location) => [location.id, location]));
+
+  const planned = await Promise.all([...groups.values()].map(async (source) => {
+    const { storeId, vendor: entryVendor, drafts, tickets: groupTickets } = source;
+    const location = locationById.get(storeId);
+    const draft = drafts[0];
+    const storeName = draft?.storeName ?? location?.name ?? groupTickets[0]?.storeName ?? storeId;
+    const storeNumber = draft?.storeNumber ?? String(location?.locationNumber ?? "").trim();
+    if (groupTickets.length && (!location || !String(location.locationNumber ?? "").trim())) {
+      throw new Error(`${storeName}: set a store number before generating the invoice batch.`);
+    }
+    const checkoutLines = groupTickets.length
+      ? await Promise.all(groupTickets.map((ticket) => buildCheckoutLine(ticket, configs.get(entryVendor)!)))
+      : [];
+    const storedLines = drafts.flatMap((invoice) => invoice.lines);
+    const lines = [...checkoutLines, ...storedLines];
+    const subtotal = lines.reduce((sum, line) => sum + toCents(Number(line.lineSubtotal)), 0);
+    const tax = lines.reduce((sum, line) => sum + toCents(Number(line.lineTax)), 0);
+    const total = lines.reduce((sum, line) => sum + toCents(Number(line.lineTotal)), 0);
+    const submitted = checkoutLines.map((line) => line.submittedAt.getTime());
+    return {
+      storeId, vendor: entryVendor, storeName, storeNumber, checkoutLines, drafts,
+      invoiceDate: draft?.invoiceDate ?? invoiceDate,
+      from: from ?? (submitted.length ? new Date(Math.min(...submitted)) : invoiceDate),
+      to: to ?? (submitted.length ? new Date(Math.max(...submitted)) : invoiceDate),
+      subtotal, tax, total,
+    };
   }));
 
-  // Pull OPEN tickets in window, not already invoiced/voided.
-  // Vendor routing prefers the ticket snapshot so invoicing stays stable even if the item vendor changes later.
-  const ticketsAll = await prisma.partsCheckoutTicket.findMany({
-    where: {
-      status: PartsCheckoutStatus.OPEN,
-      invoicedAt: null,
-      voidedAt: null,
-      ...(periodStart || periodEnd
-        ? {
-            createdAt: {
-              ...(periodStart ? { gte: periodStart } : {}),
-              ...(periodEnd ? { lte: periodEnd } : {}),
-            },
-          }
-        : {}),
-    },
-    select: {
-      id: true,
-      storeId: true,
-      storeName: true,
-      quantity: true,
-      taxableSnapshot: true,
-      costSnapshot: true,
-      skuSnapshot: true,
-      partNumberSnapshot: true,
-      nameSnapshot: true,
-      vendorSnapshot: true,
-      createdAt: true,
-      item: {select: {vendor: true}},
-    },
-    orderBy: [{ storeName: "asc" }, { createdAt: "asc" }],
-    take: 20000,
-  });
-  
-  const tickets =
-    requestedVendor === InvoiceVendor.AMERICAN_PLUS
-      ? ticketsAll.filter((t) => effectiveTicketVendor(t) === InvoiceVendor.AMERICAN_PLUS)
-      : ticketsAll;
+  // Use a stable ordering; signatures bind the exact source IDs, line identities,
+  // values and outputs, not just the total (offsetting edits still require review).
+  planned.sort((a, b) => a.storeId.localeCompare(b.storeId) || a.vendor.localeCompare(b.vendor));
+  const fingerprint = createHash("sha256").update(JSON.stringify({ vendor, from, to, invoiceDate, planned })).digest("hex");
+  return { planned, fingerprint };
+}
 
-  // Group by (storeId, effectiveVendor)
-  type Ticket = (typeof tickets)[number];
-  const byStoreVendor = new Map<string, Ticket[]>();
-
-  for (const t of tickets) {
-    const v = effectiveTicketVendor(t);
-    const key = `${t.storeId}::${v}`;
-    const arr = byStoreVendor.get(key) ?? [];
-    arr.push(t);
-    byStoreVendor.set(key, arr);
-  }
-
-  const storeIds = Array.from(
-    new Set(Array.from(byStoreVendor.keys()).map((k) => k.split("::")[0]).filter(Boolean))
+export async function reviewInvoicesForWindow(args: BatchFilters) {
+  const { planned, fingerprint } = await prisma.$transaction(
+    (tx) => planInvoiceBatch(args, tx),
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60000 },
   );
+  return {
+    fingerprint,
+    groups: planned.map(({ storeId, vendor, storeName, storeNumber, invoiceDate, checkoutLines, drafts, subtotal, tax, total }) => ({
+      storeId, vendor, storeName, storeNumber, invoiceDate, subtotal, tax, total,
+      checkoutCount: checkoutLines.length,
+      draftCount: drafts.filter((invoice) => invoice.lines.every((line) => !line.checkoutId)).length,
+      generatedDraftCount: drafts.filter((invoice) => invoice.lines.some((line) => line.checkoutId)).length,
+      hasExistingDraft: drafts.length > 0,
+    })),
+  };
+}
 
-  const locations = await prisma.location.findMany({
-    where: { id: { in: storeIds } },
-    select: { id: true, name: true, locationNumber: true },
-  });
+export async function createInvoicesForWindow(args: BatchFilters & {
+  reviewedFingerprint: string;
+  createdByUserId?: string | null;
+}): Promise<{ results: Array<{ storeId: string; invoiceId: string; created: true }> }> {
+  if (!/^[a-f0-9]{64}$/.test(args.reviewedFingerprint)) throw reviewChanged();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const { planned, fingerprint } = await planInvoiceBatch(args, tx);
+      if (!planned.length || planned.length > 200 || fingerprint !== args.reviewedFingerprint) throw reviewChanged();
 
-  const locById = new Map(locations.map((l) => [l.id, l]));
-
-  const results: Array<{ storeId: string; invoiceId?: string; created?: boolean; reason?: string }> = [...manualResults];
-  const successfulInvoiceIds: string[] = [];
-
-  // Process each (store, vendor) group in its own transaction
-  for (const [key, storeVendorTickets] of byStoreVendor.entries()) {
-    const [storeId, vendorRaw] = key.split("::");
-    const vendor = normalizeVendor(vendorRaw);
-
-    const loc = locById.get(storeId);
-
-    if (!loc) {
-      results.push({ storeId, created: false, reason: "Store not found" });
-      continue;
-    }
-
-    const storeNumber = String(loc.locationNumber ?? "").trim();
-    if (!storeNumber) {
-      results.push({
-        storeId,
-        created: false,
-        reason: `Missing store number for location "${loc.name}"`,
-      });
-      continue;
-    }
-
-    if (storeVendorTickets.length === 0) {
-      results.push({ storeId, created: false, reason: "No tickets" });
-      continue;
-    }
-
-    // Load correct vendor-specific formulas/settings
-    const cfg = await loadVendorPricingAndTaxConfig(vendor);
-
-    try {
-      const created = await prisma.$transaction(async (tx) => {
-        // Re-read the same tickets inside the transaction to avoid racing with another generation run.
-        const ids = storeVendorTickets.map((t) => t.id);
-
-        const freshAll = await tx.partsCheckoutTicket.findMany({
-          where: {
-            id: { in: ids },
-            status: PartsCheckoutStatus.OPEN,
-            invoicedAt: null,
-            voidedAt: null,
-          },
-          select: {
-            id: true,
-            storeId: true,
-            storeName: true,
-            quantity: true,
-            taxableSnapshot: true,
-            costSnapshot: true,
-            skuSnapshot: true,
-            partNumberSnapshot: true,
-            nameSnapshot: true,
-            vendorSnapshot: true,
-            createdAt: true,
-            item: { select: { vendor: true } },
-          },
-          orderBy: [{ createdAt: "asc" }],
-        });
-
-        const fresh = freshAll.filter((t) => effectiveTicketVendor(t) === vendor);
-
-        if (fresh.length === 0) {
-          return { invoiceId: undefined as string | undefined, created: false, reason: "No eligible tickets" };
-        }
-
-        const lineBuild = await Promise.all(
-          fresh.map(async (t) => {
-            const cost = Math.max(0, toNumberLoose(t.costSnapshot));
-            const qtyRaw = toNumberLoose(t.quantity);
-            const qty = Math.max(0, qtyRaw);
-
-            const unitPriceRaw = await evaluatePartsPriceFormula(cfg.partsPriceFormula, {
-              cost,
-              partsUpchargePct: cfg.partsUpchargePct,
-            });
-
-            const unitPrice = round2(unitPriceRaw);
-            const lineSubtotal = round2(unitPrice * qty);
-
-            const taxable = !!t.taxableSnapshot;
-            const lineTax = taxable
-              ? round2(
-                  await evaluateTaxFormula(cfg.taxFormula, {
-                    lineSubtotal,
-                    taxRatePct: cfg.taxRatePct,
-                    quantity: qty,
-                    unitPrice,
-                  })
-                )
-              : 0;
-
-            const lineTotal = round2(lineSubtotal + lineTax);
-
-            return {
-              checkoutId: t.id,
-              submittedAt: t.createdAt,
-              sku: t.skuSnapshot,
-              partNumber: t.partNumberSnapshot ?? null,
-              name: t.nameSnapshot,
-              quantity: qty,
-              unitPrice,
-              taxable,
-              lineSubtotal,
-              lineTax,
-              lineTotal,
-            };
-          })
-        );
-
-        const subtotalCents = lineBuild.reduce((acc, l) => acc + toCents(l.lineSubtotal), 0);
-        const taxCents = lineBuild.reduce((acc, l) => acc + toCents(l.lineTax), 0);
-        const totalCents = subtotalCents + taxCents;
-
-        const subtotal = fromCents(subtotalCents);
-        const taxTotal = fromCents(taxCents);
-        const total = fromCents(totalCents);
-
-        const submittedTimes = fresh.map((ticket) => ticket.createdAt.getTime()).filter(Number.isFinite);
-        const derivedPeriodStart =
-          periodStart ?? (submittedTimes.length > 0 ? new Date(Math.min(...submittedTimes)) : invoiceDate);
-        const derivedPeriodEnd =
-          periodEnd ?? (submittedTimes.length > 0 ? new Date(Math.max(...submittedTimes)) : invoiceDate);
-
-        const invoice = await tx.invoice.create({
-          data: {
-            vendor,
-            vendorNumber: "N/A",
-            billedTo: `${storeNumber} ${loc.name}`,
-            storeId,
-            storeName: loc.name,
-            storeNumber,
-            periodStart: derivedPeriodStart,
-            periodEnd: derivedPeriodEnd,
-            invoiceDate,
-            subtotal,
-            taxTotal,
-            total,
-            createdByUserId: args.createdByUserId ?? null,
-          },
-          select: { id: true },
-        });
-
-        await tx.invoiceLine.createMany({
-          data: lineBuild.map((l) => ({
-            invoiceId: invoice.id,
-            checkoutId: l.checkoutId,
-            submittedAt: l.submittedAt,
-            sku: l.sku,
-            partNumber: l.partNumber,
-            name: l.name,
-            quantity: l.quantity,
-            unitPrice: l.unitPrice,
-            taxable: l.taxable,
-            lineSubtotal: l.lineSubtotal,
-            lineTax: l.lineTax,
-            lineTotal: l.lineTotal,
-          })),
-          skipDuplicates: true,
-        });
-
-        const now = new Date();
-        await tx.partsCheckoutTicket.updateMany({
-          where: { id: { in: lineBuild.map((l) => l.checkoutId) } },
-          data: {
-            status: PartsCheckoutStatus.INVOICED,
-            invoiceId: invoice.id,
-            invoicedAt: now,
-          },
-        });
-
-        return { invoiceId: invoice.id, created: true, reason: undefined as string | undefined };
-      });
-
-      if (created.created && created.invoiceId) {
-        successfulInvoiceIds.push(created.invoiceId);
-      }
-
-      results.push({ storeId, invoiceId: created.invoiceId, created: created.created, reason: created.reason });
-    } catch (e: unknown) {
-      const msg =
-        isRecord(e) && typeof e.message === "string"
-          ? e.message
-          : (() => {
-              try {
-                return JSON.stringify(e);
-              } catch {
-                return "Failed to create invoice";
-              }
-            })();
-
-      results.push({
-        storeId,
-        created: false,
-        reason: msg,
-      });
-    }
-  }
-
-  const failures = results.filter((result) => result.created === false);
-  if (failures.length > 0) {
-    if (successfulInvoiceIds.length > 0) {
-      await prisma.$transaction(async (tx) => {
-        await tx.partsCheckoutTicket.updateMany({
-          where: { invoiceId: { in: successfulInvoiceIds } },
-          data: {
-            status: PartsCheckoutStatus.OPEN,
-            invoiceId: null,
-            invoicedAt: null,
-          },
-        });
-
-        await tx.invoiceLine.deleteMany({
-          where: { invoiceId: { in: successfulInvoiceIds } },
-        });
-
-        await tx.invoice.deleteMany({
-          where: { id: { in: successfulInvoiceIds } },
-        });
-      });
-    }
-
-    const details = failures
-      .slice(0, 5)
-      .map((result) => {
-        const loc = locById.get(result.storeId);
-        const label = loc ? `${loc.locationNumber ?? "?"} ${loc.name}` : result.storeId;
-        return `${label}: ${result.reason ?? "Unknown error"}`;
-      })
-      .join(" | ");
-
-    throw new Error(
-      failures.length === 1
-        ? `Invoice generation was rolled back. ${details}`
-        : `Invoice generation was rolled back because ${failures.length} store groups failed. ${details}`
-    );
-  }
-
-  // Consolidate manual drafts with inventory-generated invoices for the same
-  // store and vendor. Manual line taxes are never recalculated here: their
-  // stored lineTax values are summed alongside the separately calculated
-  // inventory taxes, preventing the manual charge from being taxed twice.
-  if (pendingManualInvoices.length > 0) {
-    const replacementInvoiceIds = new Map<string, string>();
-
-    try {
-      const generatedInvoices =
-        successfulInvoiceIds.length > 0
-          ? await prisma.invoice.findMany({
-              where: { id: { in: successfulInvoiceIds } },
-              select: { id: true, storeId: true, vendor: true },
-            })
-          : [];
-
-      const generatedByStoreVendor = new Map<string, string[]>();
-      for (const invoice of generatedInvoices) {
-        const key = `${invoice.storeId}::${invoice.vendor}`;
-        const ids = generatedByStoreVendor.get(key) ?? [];
-        ids.push(invoice.id);
-        generatedByStoreVendor.set(key, ids);
-      }
-
-      const manualByStoreVendor = new Map<string, typeof pendingManualInvoices>();
-      for (const invoice of pendingManualInvoices) {
-        const key = `${invoice.storeId}::${invoice.vendor}`;
-        const invoices = manualByStoreVendor.get(key) ?? [];
-        invoices.push(invoice);
-        manualByStoreVendor.set(key, invoices);
-      }
-
-      await prisma.$transaction(
-        async (tx) => {
-          for (const [key, manualInvoices] of manualByStoreVendor.entries()) {
-            const baseInvoice = manualInvoices[0];
-            const extraManualIds = manualInvoices.slice(1).map((invoice) => invoice.id);
-            const generatedIds = generatedByStoreVendor.get(key) ?? [];
-            const absorbedIds = [...extraManualIds, ...generatedIds];
-
-            if (absorbedIds.length > 0) {
-              await tx.invoiceLine.updateMany({
-                where: { invoiceId: { in: absorbedIds } },
-                data: { invoiceId: baseInvoice.id },
-              });
-
-              if (generatedIds.length > 0) {
-                await tx.partsCheckoutTicket.updateMany({
-                  where: { invoiceId: { in: generatedIds } },
-                  data: { invoiceId: baseInvoice.id },
-                });
-              }
-
-              await tx.invoice.deleteMany({ where: { id: { in: absorbedIds } } });
+      const results: Array<{ storeId: string; invoiceId: string; created: true }> = [];
+      const issuedAt = new Date();
+      for (const group of planned) {
+        const base = group.drafts[0];
+        const totals = {
+          subtotal: fromCents(group.subtotal), taxTotal: fromCents(group.tax), total: fromCents(group.total),
+        };
+        let invoiceId = base?.id;
+        if (invoiceId) {
+          const extraDrafts = group.drafts.slice(1).map((draft) => draft.id);
+          if (extraDrafts.length) {
+            await tx.invoiceLine.updateMany({ where: { invoiceId: { in: extraDrafts } }, data: { invoiceId } });
+            if (group.drafts.slice(1).some((draft) => draft.lines.some((line) => line.checkoutId))) {
+              await tx.partsCheckoutTicket.updateMany({ where: { invoiceId: { in: extraDrafts } }, data: { invoiceId } });
             }
-
-            const combinedLines = await tx.invoiceLine.findMany({
-              where: { invoiceId: baseInvoice.id },
-              select: { lineSubtotal: true, lineTax: true, lineTotal: true },
-            });
-            const combinedSubtotalCents = combinedLines.reduce(
-              (sum, line) => sum + toCents(Number(line.lineSubtotal)),
-              0,
-            );
-            const combinedTaxCents = combinedLines.reduce(
-              (sum, line) => sum + toCents(Number(line.lineTax)),
-              0,
-            );
-            const combinedTotalCents = combinedLines.reduce(
-              (sum, line) => sum + toCents(Number(line.lineTotal)),
-              0,
-            );
-
-            await tx.invoice.update({
-              where: { id: baseInvoice.id },
-              data: {
-                subtotal: fromCents(combinedSubtotalCents),
-                taxTotal: fromCents(combinedTaxCents),
-                total: fromCents(combinedTotalCents),
-              },
-            });
-
-            replacementInvoiceIds.set(baseInvoice.id, baseInvoice.id);
-            for (const absorbedId of absorbedIds) {
-              replacementInvoiceIds.set(absorbedId, baseInvoice.id);
-            }
+            await tx.invoice.deleteMany({ where: { id: { in: extraDrafts } } });
           }
-        },
-        { timeout: 30000 },
-      );
-    } catch (error) {
-      // Consolidation is transactional, so manual drafts remain untouched if it
-      // fails. Reopen and remove only the inventory invoices created above.
-      if (successfulInvoiceIds.length > 0) {
-        await prisma.$transaction(async (tx) => {
-          await tx.partsCheckoutTicket.updateMany({
-            where: { invoiceId: { in: successfulInvoiceIds } },
-            data: { status: PartsCheckoutStatus.OPEN, invoiceId: null, invoicedAt: null },
+          // Preserve existing draft date/supplier details and all stored line tax.
+          await tx.invoice.update({ where: { id: invoiceId }, data: { ...totals, status: InvoiceStatus.ISSUED, issuedAt } });
+        } else {
+          const invoice = await tx.invoice.create({
+            data: {
+              vendor: group.vendor, vendorNumber: "N/A", storeId: group.storeId, storeName: group.storeName,
+              storeNumber: group.storeNumber, billedTo: `${group.storeNumber} ${group.storeName}`,
+              periodStart: group.from, periodEnd: group.to, invoiceDate: group.invoiceDate,
+              createdByUserId: args.createdByUserId ?? null, status: InvoiceStatus.ISSUED, issuedAt, ...totals,
+            },
+            select: { id: true },
           });
-          await tx.invoiceLine.deleteMany({ where: { invoiceId: { in: successfulInvoiceIds } } });
-          await tx.invoice.deleteMany({ where: { id: { in: successfulInvoiceIds } } });
-        });
+          invoiceId = invoice.id;
+        }
+        const checkoutIds = group.checkoutLines.map((line) => line.checkoutId);
+        if (checkoutIds.length) {
+          const updated = await tx.partsCheckoutTicket.updateMany({
+            where: { id: { in: checkoutIds }, status: PartsCheckoutStatus.OPEN, invoicedAt: null, voidedAt: null },
+            data: { invoiceId, invoicedAt: new Date(), status: PartsCheckoutStatus.INVOICED },
+          });
+          if (updated.count !== checkoutIds.length) throw reviewChanged();
+          await tx.invoiceLine.createMany({
+            data: group.checkoutLines.map((line) => ({ ...line, invoiceId })),
+          });
+        }
+        results.push({ storeId: group.storeId, invoiceId, created: true });
       }
-      throw error;
+      return { results };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || error.code === "P2002")) {
+      throw reviewChanged();
     }
-
-    const consolidatedResults: typeof results = [];
-    const seenInvoiceIds = new Set<string>();
-    for (const result of results) {
-      if (!result.invoiceId) {
-        consolidatedResults.push(result);
-        continue;
-      }
-      const invoiceId = replacementInvoiceIds.get(result.invoiceId) ?? result.invoiceId;
-      if (seenInvoiceIds.has(invoiceId)) continue;
-      seenInvoiceIds.add(invoiceId);
-      consolidatedResults.push({ ...result, invoiceId });
-    }
-
-    return { results: consolidatedResults };
+    throw error;
   }
-
-  return { results };
 }
 
 // ---------------------------------------------------------------------------

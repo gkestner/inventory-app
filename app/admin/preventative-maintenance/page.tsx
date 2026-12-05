@@ -298,7 +298,7 @@ export default async function AdminPreventativeMaintenancePage({
             {PREVENTATIVE_MAINTENANCE_MAIN_SECTIONS.map((section) => (
               <div key={`${group.label}-${section.id}`}>
                 <h3 style={{ margin: "0 0 8px", fontSize: 16, fontWeight: 900 }}>{section.title}</h3>
-                <div style={{ overflowX: "auto" }}>
+                <div className="sp-scroll-table" role="region" aria-label="Preventive maintenance schedule" tabIndex={0} style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
                     <thead>
                       <tr>

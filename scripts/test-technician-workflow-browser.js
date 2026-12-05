@@ -66,7 +66,6 @@ const mocks = {
     parseChecklistItemIds: () => [], parseWorkOrderEquipmentAreas: () => [], syncWorkOrderChecklistSelections: async () => {},
     formatChecklistSelectionSummary: () => "", formatWorkOrderEquipmentAreaLabelWithLegacy: () => "", isLegacyWorkOrderEquipmentArea: () => false,
   },
-  "@/app/components/WorkOrderNotes": () => null,
 };
 const original = Module._load;
 Module._load = function(name, ...args) { return Object.hasOwn(mocks, name) ? mocks[name] : original.call(this, name, ...args); };
@@ -98,13 +97,16 @@ const redirected = (callback, path) => assert.rejects(callback, (error) => error
   try {
     const page = await browser.newPage({ viewport: { width: 350, height: 900 } });
     await page.route("https://tech-fixture.test/**", async (request) => request.fulfill({
-      contentType: "text/html", body: '<!doctype html><html data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + themeCss + 'body{margin:0;background:var(--background);color:var(--foreground)}</style>' + renderToStaticMarkup(await routePage({})) + '</html>',
+      contentType: "text/html", body: '<!doctype html><html data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + themeCss + 'body{margin:0;background:var(--background);color:var(--foreground)}</style>' + renderToStaticMarkup(await routePage({ searchParams: Promise.resolve(Object.fromEntries(new URL(request.request().url()).searchParams)) })) + '</html>',
     }));
     const reload = () => page.goto("https://tech-fixture.test/work-orders");
     await reload();
     const startForm = page.locator("#current-work-order");
     assert.equal(await startForm.locator('[name=locationId]').inputValue(), "");
     assert(await startForm.locator('[name=startingMileage]').evaluate((el) => el.required && !el.readOnly));
+    assert.equal(await startForm.getByText("Next step", { exact: true }).count(), 1);
+    assert.equal(await startForm.getByRole("heading", { name: "Start Day", exact: true }).count(), 1);
+    assert.equal(await startForm.locator("dd").getByText(first.name, { exact: true }).count(), 1);
     assert.equal(await page.getByRole("link", { name: "Current Inventory (read only)" }).count(), 1);
     assert.equal(await page.getByRole("link", { name: /checkout|return/i }).count(), 0);
     assert.equal(await page.getByText("Replace walk-in door gasket").count(), 1);
@@ -145,7 +147,27 @@ const redirected = (callback, path) => assert.rejects(callback, (error) => error
     await redirected(() => action(view)(form({ locationId: "one", startingMileage: 100, notes: "Retain this note" })), "/work-orders");
     assert.equal(order.startingMileage, 100);
     await reload();
-    assert.equal(await page.getByRole("heading", { name: "Current Job", exact: true }).count(), 1);
+    assert.equal(await startForm.getByRole("heading", { name: "Resume Current Job", exact: true }).count(), 1);
+    assert.equal(await startForm.locator("dd").getByText(first.name, { exact: true }).count(), 1);
+    assert.equal(await startForm.getByText("100 mi", { exact: true }).count(), 1);
+    const finishShortcut = startForm.getByRole("link", { name: "Finish Current Job", exact: true });
+    assert.equal(await finishShortcut.getAttribute("href"), "#work-order-ending-mileage");
+    await finishShortcut.click();
+    assert.match(page.url(), /#work-order-ending-mileage$/);
+    assert.equal(await startForm.getByRole("status").filter({ hasText: "Autosave is on for notes" }).count(), 1);
+    const recovery = new URLSearchParams({ err: "Try again.", resumeWorkOrder: order.id, endingMileage: "106" });
+    await page.goto("https://tech-fixture.test/work-orders?" + recovery);
+    assert.equal(await startForm.locator('[name=endingMileage]').inputValue(), "106");
+    assert.equal(await startForm.getByText("Restored from your last attempt.", { exact: false }).count(), 1);
+    const originalPermissions = permissions;
+    permissions = new Set([Permission.VIEW_WORK_ORDERS]);
+    await reload();
+    assert.equal(await startForm.getByRole("heading", { name: "Current Job", exact: true }).count(), 1);
+    assert.equal(await startForm.getByText("Next step", { exact: true }).count(), 0);
+    assert.equal(await startForm.getByRole("link", { name: "Finish Current Job", exact: true }).count(), 0);
+    assert.equal(await startForm.getByRole("button", { name: "End Day", exact: true }).count(), 0);
+    permissions = originalPermissions;
+    await reload();
     await page.getByText("Change Store", { exact: true }).click();
     assert.equal(await startForm.getByRole("option", { name: next.name }).count(), 1);
     assert.equal(await startForm.getByRole("option", { name: first.name }).count(), 0);
@@ -166,6 +188,9 @@ const redirected = (callback, path) => assert.rejects(callback, (error) => error
     assert.equal(carry, 109);
     assert.equal((await sw({}, form({ id: order.id, fromLocationId: "two", locationId: "one" }))).error, true);
     await reload();
+    assert.equal(await startForm.getByRole("heading", { name: "Start Next Job", exact: true }).count(), 1);
+    assert.equal(await startForm.getByRole("button", { name: "Start Next Job", exact: true }).count(), 1);
+    assert.equal(await startForm.getByText("109 mi", { exact: true }).count(), 1);
     assert.equal(await startForm.locator('[name=startingMileage]').inputValue(), "109");
     assert(await startForm.locator('[name=startingMileage]').evaluate((el) => el.readOnly && !el.required));
     view = await routePage({});
@@ -179,6 +204,8 @@ const redirected = (callback, path) => assert.rejects(callback, (error) => error
     permissions = new Set([Permission.VIEW_WORK_ORDERS]);
     await reload();
     assert.equal(await page.getByRole("link", { name: /Current Inventory/ }).count(), 0);
+    assert.equal(await startForm.getByText("Next step", { exact: true }).count(), 0);
+    assert.equal(await startForm.getByRole("button", { name: "Start Day", exact: true }).count(), 0);
     assert.equal(await page.getByText("Replace walk-in door gasket").count(), 0);
     console.log("PASS technician entry, permissions, assignments, manual first start, automatic carryover, guarded store switch, completion audit and End Day reset");
   } finally { await browser.close(); }

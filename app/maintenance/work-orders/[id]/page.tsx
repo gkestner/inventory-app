@@ -864,7 +864,7 @@ export default async function MaintenanceWorkOrderDetailPage({
 
           <AttachmentUploader workOrderId={workOrder.id} />
 
-          <div style={{ marginTop: 12, border, borderRadius: 12, overflow: "auto" }}>
+          <div className="sp-scroll-table" role="region" aria-label="Work order equipment details" tabIndex={0} style={{ marginTop: 12, border, borderRadius: 12, overflow: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 700 }}>
               <thead>
                 <tr>

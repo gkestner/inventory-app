@@ -1,3 +1,6 @@
+import InventoryQueueTabs from "@/app/components/inventory-queue/InventoryQueueTabs";
+import { queueRememberedFilters } from "@/app/components/inventory-queue/queue-filters";
+import { inventoryQueueScope } from "@/app/lib/inventory-queue-scope";
 // app/admin/inventory-receiving/page.tsx
 import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import { buildOrderSearchWhere } from "@/app/lib/inventory-order-search";
@@ -93,7 +96,7 @@ const ROW_INCLUDE = {
 type Row = Prisma.InventoryOrderGetPayload<{ include: typeof ROW_INCLUDE }>;
 
 export default async function AdminInventoryReceivingPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { perms } = await requireReceivingView();
+  const { perms, session } = await requireReceivingView();
   const canReceive = hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]);
   const sp = await searchParams;
 
@@ -345,6 +348,9 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
             Items →
           </Link>
         </div>
+
+        <InventoryQueueTabs current="arrived" scope={inventoryQueueScope(session.user)} search={q}
+          currentFilters={queueRememberedFilters("arrived", { showCompleted: showCompleted ? "1" : undefined })} />
 
         {error ? <p role="alert" style={{ marginTop: 12 }}>Could not complete receiving: {error}</p> : null}
         {!error && sp.ok === "1" ? <p role="status" style={{ marginTop: 12 }}>

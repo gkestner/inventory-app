@@ -29,7 +29,7 @@ function Icon({ name }: { name: DashboardIcon }) {
   return <svg aria-hidden="true" focusable="false" viewBox={name === "wrench" ? "0 0 26 26" : "0 0 24 24"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-type AttentionLink = { title: string; detail: string; href: string; icon: DashboardIcon; count: number | null };
+type AttentionLink = { title: string; detail: string; href: string; icon: DashboardIcon; count?: number | null };
 
 function AttentionRows({ rows }: { rows: AttentionLink[] }) {
   return (
@@ -39,9 +39,13 @@ function AttentionRows({ rows }: { rows: AttentionLink[] }) {
           <Link href={href} className={styles.attentionLink} prefetch={false} title={detail}>
             <span className={styles.rowIcon}><Icon name={icon} /></span>
             <strong className={styles.attentionCopy}>{title}</strong>
-            <span className={styles.attentionCount} data-state={count === null ? "unknown" : count ? "open" : "clear"} aria-label={count === null ? "Count unavailable" : `${count} waiting`}>
-              {count === null ? "Unavailable" : count.toLocaleString("en-US")}
-            </span>
+            {count === undefined ? (
+              <span className={styles.attentionCount}>View report</span>
+            ) : (
+              <span className={styles.attentionCount} data-state={count === null ? "unknown" : count ? "open" : "clear"} aria-label={count === null ? "Count unavailable" : `${count} waiting`}>
+                {count === null ? "Unavailable" : count.toLocaleString("en-US")}
+              </span>
+            )}
             <span className={styles.attentionArrow}><Icon name="chevron" /></span>
           </Link>
         </li>
@@ -69,7 +73,7 @@ export default async function AdminHomePage({
   const params = (await searchParams) ?? {};
   const initialQuery = String(Array.isArray(params.tool) ? params.tool[0] ?? "" : params.tool ?? "").slice(0, 100);
   const tools = getAdminTools(perms);
-  const queueDefinitions: (Omit<AttentionLink, "count"> & { primary: boolean; allowed: boolean; count: () => Promise<number> })[] = [
+  const queueDefinitions: (Omit<AttentionLink, "count"> & { primary: boolean; allowed: boolean; count?: () => Promise<number> })[] = [
     {
       title: "Open maintenance requests",
       detail: "Store requests still open in the maintenance queue.",
@@ -87,6 +91,15 @@ export default async function AdminHomePage({
       href: "/admin/work-orders?status=SUBMITTED",
       allowed: permitsTool(perms, attentionPermissions.workOrders),
       count: () => prisma.workOrder.count({ where: { status: "SUBMITTED" } }),
+    },
+    {
+      title: "Parts to Order",
+      detail: "Review stock shortages after pending orders are counted, plus recent requests to order more.",
+      icon: "inventory",
+      primary: true,
+      href: "/admin/reports/needs-ordering",
+      allowed: permitsTool(perms, attentionPermissions.inventory),
+      // The report reconciles pending orders and recent tech requests; only run it when opened.
     },
     {
       title: "Arrived parts to receive",
@@ -118,15 +131,18 @@ export default async function AdminHomePage({
   ];
   const attention = queueDefinitions.filter(({ allowed }) => allowed);
 
-  const tallies = await Promise.allSettled(attention.map(({ count }) => Promise.resolve().then(count)));
+  const tallies = await Promise.allSettled(attention.map(({ count }) => Promise.resolve().then(() => count?.())));
   const rows = attention.map(({ title, detail, href, icon, primary }, index) => {
     const tally = tallies[index];
     return { title, detail, href, icon, primary, count: tally.status === "fulfilled" ? tally.value : null };
   });
   const primaryRows = rows.filter(({ primary }) => primary);
-  const featuredRows = primaryRows.length ? primaryRows : rows;
-  const otherRows = primaryRows.length ? rows.filter(({ primary }) => !primary) : [];
-  const waitingQueues = otherRows.filter(({ count }) => count !== null && count > 0).length;
+  const secondaryRows = rows.filter(({ primary }) => !primary);
+  // A report shortcut alone should not hide the viewer's existing count queues.
+  const hasCountedPrimary = primaryRows.some(({ count }) => count !== undefined);
+  const featuredRows = hasCountedPrimary ? primaryRows : [...primaryRows, ...secondaryRows];
+  const otherRows = hasCountedPrimary ? secondaryRows : [];
+  const waitingQueues = otherRows.filter(({ count }) => typeof count === "number" && count > 0).length;
   const unknownQueues = otherRows.filter(({ count }) => count === null).length;
   const quickTools = quickDestinations.filter(({ href }) => tools.some((tool) => tool.href === href));
   const workspaces = tools.filter(({ group }) => group === "Workspaces");

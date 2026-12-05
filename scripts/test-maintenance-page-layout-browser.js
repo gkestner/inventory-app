@@ -42,7 +42,9 @@ function getPages() {
       cancelReason: "Sample reason", quantity: idx + 1, item: { sku: `SAMPLE-${idx}`, name: `Sample part ${idx + 1}` },
     })) },
   };
+  const boardClasses = new Proxy({}, { get: (_target, key) => key === "__esModule" ? false : "board-fixture-" + key });
   const mock = {
+    "./live-orders-board.module.css": boardClasses,
     "next-auth": { getServerSession: async () => ({ user: { email: "tech@example.test", id: technician } }) },
     "next/navigation": { useRouter: () => ({ replace() {} }), usePathname: () => "/maintenance/inventory" },
     "next/link": ({ href, children, "aria-label": ariaLabel }) => createElement("a", { href, "aria-label": ariaLabel }, children),
@@ -88,6 +90,9 @@ function getPages() {
 
 async function run() {
   const pages = getPages();
+  const boardCss = require("node:fs").readFileSync("app/components/live-orders-board.module.css", "utf8")
+    .replace(/:global\(([^()]+)\)|\.([a-zA-Z_][\w-]*)/g, (_match, global, local) =>
+      global ?? ".board-fixture-" + local);
   const executablePath = [
     process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, "/tmp/chromium", "/usr/bin/chromium",
     "/usr/bin/google-chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", chromium.executablePath(),
@@ -107,7 +112,7 @@ async function run() {
         return await route.fulfill({
           contentType: "text/html",
           body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            + '<style>body{margin:0;font-family:system-ui,sans-serif}' + themeCss + '</style></head><body><div class="app-content-shell">'
+            + '<style>body{margin:0;font-family:system-ui,sans-serif}' + themeCss + boardCss + '</style></head><body><div class="app-content-shell">'
             + renderToStaticMarkup(view) + '</div></body></html>',
         });
       } catch (error) {
@@ -170,8 +175,12 @@ async function run() {
         await page.evaluate(() => { document.documentElement.dataset.liveOrdersFullscreen = "true"; });
         assert.equal(await page.getByRole("heading", { name: "Live Orders" }).isVisible(), false);
         assert.equal(await page.getByRole("button", { name: "Notify me", exact: true }).count(), 0);
-        for (const phase of ["ORDERED", "ARRIVED", "ADDED TO INVENTORY", "CANCELLED"]) {
-          assert.equal(await page.getByRole("cell", { name: phase, exact: true }).count(), 1);
+        for (const [phase, label] of [
+          ["ORDERED", "Ordered"], ["ARRIVED", "Arrived"], ["ADDED_TO_INVENTORY", "Added to inventory"], ["CANCELLED", "Cancelled"],
+        ]) {
+          const card = page.locator(`[data-order-phase="${phase}"]`);
+          assert.equal(await card.count(), 1);
+          assert(await card.locator(".board-fixture-status").getByText(label, { exact: true }).isVisible());
         }
         assert.equal(await page.locator(".live-orders-board").evaluate((board) => getComputedStyle(board).overflowY), "auto");
       }

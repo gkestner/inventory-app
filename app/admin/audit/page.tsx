@@ -1,3 +1,4 @@
+import styles from "../work-orders/office-records.module.css";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { Permission } from "@prisma/client";
@@ -68,46 +69,36 @@ export default async function AuditPage({ searchParams }: { searchParams?: Promi
     : [];
 
   return (
-    <main style={{ padding: 16 }}>
+    <main className={styles.screen} style={{ padding: 16 }}>
       <div style={{ maxWidth: 1300, margin: "0 auto", display: "grid", gap: 12 }}>
         <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Audit Trail</h1>
 
-        <form method="get" style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12, background: "var(--surface)", display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input name="module" placeholder="module" defaultValue={moduleFilter} style={{ minWidth: 180 }} />
-          <input name="q" placeholder="search" defaultValue={q} style={{ minWidth: 220 }} />
+        <form className={styles.auditFilter} method="get" style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12, background: "var(--surface)", display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input name="module" aria-label="Module" placeholder="module" defaultValue={moduleFilter} style={{ minWidth: 180 }} />
+          <input name="q" aria-label="Search audit entries" placeholder="search" defaultValue={q} style={{ minWidth: 220 }} />
           <button type="submit" style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border)", fontWeight: 800 }}>Apply</button>
         </form>
 
-        <section style={{ border: "1px solid var(--border)", borderRadius: 12, background: "var(--surface)", overflow: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                {["Time", "Module", "Action", "Entity", "Actor", "Message"].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: 10, borderBottom: "1px solid var(--border)" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{new Date(r.createdAt).toLocaleString()}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{r.module}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{r.action}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{r.entityType}{r.entityId ? `:${r.entityId}` : ""}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>
-                    {r.actorUser ? `${r.actorUser.name} (${r.actorUser.email})` : "-"}
-                  </td>
-                  <td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{r.message ?? "-"}</td>
-                </tr>
-              ))}
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ padding: 12, opacity: 0.8 }}>No audit entries yet.</td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </section>
+        {rows.length ? (
+          <ul className={styles.records} aria-label="Audit entries">
+            {rows.map((row) => (
+              <li className={styles.record} key={row.id}>
+                <div className={styles.recordHeader}>
+                  <div>
+                    <span className={styles.badge}>{row.module}</span>
+                    <h2>{row.action}</h2>
+                  </div>
+                </div>
+                <dl className={styles.facts}>
+                  <div><dt>Time</dt><dd>{new Date(row.createdAt).toLocaleString()}</dd></div>
+                  <div><dt>Actor</dt><dd>{row.actorUser ? `${row.actorUser.name} (${row.actorUser.email})` : "—"}</dd></div>
+                  <div><dt>Entity</dt><dd>{row.entityType}{row.entityId ? `:${row.entityId}` : ""}</dd></div>
+                </dl>
+                {row.message ? <p className={styles.notes}>{row.message}</p> : null}
+              </li>
+            ))}
+          </ul>
+        ) : <p className={styles.empty}>No audit entries yet.</p>}
       </div>
     </main>
   );

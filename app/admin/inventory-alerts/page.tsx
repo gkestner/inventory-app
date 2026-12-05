@@ -1,5 +1,9 @@
+import InventoryQueueTabs from "@/app/components/inventory-queue/InventoryQueueTabs";
+import { queueRememberedFilters } from "@/app/components/inventory-queue/queue-filters";
+import { inventoryQueueScope } from "@/app/lib/inventory-queue-scope";
 import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import { buildInventoryAlertSearchWhere } from "@/app/lib/inventory-related-search";
+import { openInventoryAlertBacklog, readInventoryAlertBacklogApproval, resolveInventoryAlertBacklog } from "@/app/lib/inventory-alert-backlog";
 // app/admin/inventory-alerts/page.tsx
 import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
@@ -12,6 +16,12 @@ import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import SelectionButtons from "@/app/admin/inventory-alerts/SelectionButtons";
 
 export const dynamic = "force-dynamic";
+
+const alertLabels: Record<InventoryAlertType, string> = {
+  NEGATIVE_ON_HAND: "Negative stock",
+  BELOW_MIN: "Below minimum",
+  TECH_REQUEST_ORDER: "Technician reorder request",
+};
 
 type SearchParams = {
   status?: string; // open | resolved | all
@@ -36,17 +46,17 @@ type AppSession = {
 
 type AuthSession = NonNullable<AppSession>;
 
-async function requireInventoryAlertsView(): Promise<AuthSession> {
+async function requireInventoryAlertsView(): Promise<{ session: AuthSession; canResolve: boolean }> {
   const session = (await getServerSession(authOptions)) as AppSession;
   if (!session) redirect("/login");
 
   const perms = await loadUserPermissions(session);
-  if (perms.allowAll) return session;
+  if (perms.allowAll) return { session, canResolve: true };
 
   const canView = hasAnyPermission(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
   if (!canView) redirect("/");
 
-  return session;
+  return { session, canResolve: hasAnyPermission(perms, [Permission.ADMIN_EDIT_ITEMS]) };
 }
 
 async function requireInventoryAlertsResolve(): Promise<AuthSession> {
@@ -107,7 +117,7 @@ function isoShort(d: Date) {
 
 export default async function InventoryAlertsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   // Auth gate
-  await requireInventoryAlertsView();
+  const { session, canResolve } = await requireInventoryAlertsView();
 
   const sp = await searchParams;
 
@@ -265,17 +275,22 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
     );
   }
 
+  const backlogCutoff = new Date();
+  const backlogFilters: Prisma.InventoryAlertWhereInput = {
+    ...(type === "all" ? {} : { type }),
+    ...buildInventoryAlertSearchWhere(q),
+  };
   const where: Prisma.InventoryAlertWhereInput = {
     ...(status === "open"
       ? { resolvedAt: null }
       : status === "resolved"
         ? { resolvedAt: { not: null } }
         : {}),
-    ...(type === "all" ? {} : { type }),
-    ...buildInventoryAlertSearchWhere(q),
+    ...backlogFilters,
   };
 
-  const [total, rows] = await Promise.all([
+  const showBacklog = canResolve && status !== "resolved";
+  const [total, rows, backlog] = await Promise.all([
     prisma.inventoryAlert.count({ where }),
     prisma.inventoryAlert.findMany({
       where,
@@ -316,6 +331,11 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
         },
       },
     }),
+    showBacklog
+      ? prisma.inventoryAlert.groupBy({
+          by: ["type"], where: openInventoryAlertBacklog({ filters: backlogFilters, cutoff: backlogCutoff }), _count: { _all: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / perPage));
@@ -330,9 +350,89 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
 
   const backUrl = "/admin/inventory-alerts" + buildQS({ ...baseParams, page: String(safePage) });
 
+  const requestCount = backlog.find(({ type }) => type === InventoryAlertType.TECH_REQUEST_ORDER)?._count._all ?? 0;
+  const stockCount = backlog.reduce((sum, row) => sum + row._count._all, 0) - requestCount;
+
+  async function resolveBacklogAction(formData: FormData): Promise<void> {
+    "use server";
+
+    const session = await requireInventoryAlertsResolve();
+    const back = "/admin/inventory-alerts" + buildQS({ ...baseParams, page: "1" });
+    const go = (key: "err" | "ok", message: string): never => redirect(back + "&" + key + "=" + encodeURIComponent(message));
+    let approval: ReturnType<typeof readInventoryAlertBacklogApproval>;
+    try {
+      approval = readInventoryAlertBacklogApproval(formData);
+    } catch (error) {
+      return go("err", error instanceof Error ? error.message : "Confirm the alert backlog first.");
+    }
+    const outcome = await prisma.$transaction((tx) => resolveInventoryAlertBacklog(tx, {
+      ...approval,
+      filters: backlogFilters, cutoff: backlogCutoff,
+      actor: { id: session.user?.id ?? null, name: session.user?.name ?? "ADMIN" },
+      resolvedAt: new Date(),
+    }), { timeout: 15_000 });
+    revalidatePath("/admin/inventory-alerts");
+    revalidatePath("/admin");
+    if (outcome.requests) revalidatePath("/admin/reports/needs-ordering");
+    return go("ok", outcome.stock + outcome.requests
+      ? `Resolved ${outcome.stock} stock alerts and ${outcome.requests} technician reorder requests. Newer alerts were left open.`
+      : "No matching alerts were resolved. Newer alerts were left open.");
+  }
+
   return (
-    <div style={{ padding: 16, width: "100%", maxWidth: "100%", minWidth: 0 }}>
+    <div className="inventory-alerts" style={{ padding: "clamp(8px, 2vw, 16px)", width: "100%", maxWidth: "100%", minWidth: 0 }}>
+      <style>{`
+        .inventory-alerts { container-type: inline-size; }
+        .inventory-alerts .alert-filters, .inventory-alerts .alert-bulk { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--sp-radius, 10px); background: var(--surface); }
+        .inventory-alerts .alert-filters label { display: grid; gap: 3px; min-width: 0; font-size: .88rem; font-weight: 700; }
+        .inventory-alerts .alert-bulk p { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: .86rem; }
+        .inventory-alerts .alert-bulk form { display: flex; flex: 1 1 22rem; gap: 8px; min-width: 0; flex-wrap: wrap; align-items: end; }
+        .inventory-alerts .alert-bulk form label { flex: 1 1 10rem; min-width: 0; }
+        .inventory-alerts .alert-bulk form input { width: 100%; }
+        .inventory-alerts :is(form label, .row-note) { min-width: 0; }
+        .inventory-alerts :is(.alert-filters input, .alert-filters select, .alert-bulk input, .alert-table input[name=note]) { box-sizing: border-box; width: 100%; min-height: 44px; }
+        .inventory-alerts :is(button, .alert-reset) { min-height: 44px; padding: 6px 11px; color: var(--foreground); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; text-decoration: none; white-space: nowrap; }
+        .inventory-alerts .alert-backlog { margin-bottom: 12px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--sp-radius, 10px); background: var(--surface); }
+        .inventory-alerts .alert-backlog summary { min-height: 44px; padding-block: 10px; cursor: pointer; font-weight: 750; }
+        .inventory-alerts .alert-backlog form { display: grid; justify-items: start; gap: 9px; margin-block-end: 5px; }
+        .inventory-alerts .alert-backlog form p { margin: 0; color: var(--muted); }
+        .inventory-alerts .alert-backlog form label { display: flex; align-items: center; gap: 6px; }
+        .inventory-alerts .alert-backlog input[type="text"] { min-height: 44px; }
+        .inventory-alerts .alert-reset { display: inline-flex; align-items: center; }
+        .inventory-alerts .alert-table-shell { overflow-x: auto; max-width: 100%; border: 1px solid var(--border); border-radius: var(--sp-radius, 10px); }
+        .inventory-alerts .alert-table { table-layout: auto; border-collapse: collapse; }
+        .inventory-alerts .alert-table :is(td, th) { padding: 10px; vertical-align: top; overflow-wrap: normal; word-break: normal; }
+        .inventory-alerts .alert-table th { font-size: .82rem; text-align: start; white-space: nowrap !important; }
+        .inventory-alerts .alert-table td[data-field="Item"] { min-width: 9.5rem; }
+        .inventory-alerts .alert-table td[data-field="Resolution"] { min-width: 10rem; }
+        .inventory-alerts .alert-table td[data-field="Stock"] { min-width: 8.75rem; }
+        .inventory-alerts .alert-note, .inventory-alerts .alert-table td[data-field="Item"] { overflow-wrap: anywhere; }
+        .inventory-alerts .row-note { display: grid; gap: 5px; }
+        .inventory-alerts .row-note label { font-size: .78rem; }
+        .inventory-alerts .row-note button { justify-self: start; }
+        .inventory-alerts .alert-status { border-radius: 999px; display: inline-block; padding: 2px 7px; background: var(--surface-2); font-size: .83rem; font-weight: 750; white-space: nowrap; }
+        .inventory-alerts .alert-stock { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px 6px; margin: 0; }
+        .inventory-alerts .alert-stock dt { margin: 0; color: var(--muted); font-size: .7rem; }
+        .inventory-alerts .alert-stock dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+        @container (max-width: 63rem) {
+          .inventory-alerts .alert-table-shell { border: 0; }
+          .inventory-alerts .alert-table, .inventory-alerts .alert-table tbody { display: block; background: transparent; }
+          .inventory-alerts .alert-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+          .inventory-alerts .alert-table tbody { display: grid; gap: 10px; }
+          .inventory-alerts .alert-table tbody tr { border: 1px solid var(--border); border-radius: var(--sp-radius, 10px); background: var(--surface); display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0; padding: 4px; }
+          .inventory-alerts .alert-table tbody td { display: block; min-width: 0 !important; padding: 7px 10px; font-size: .9rem; }
+          .inventory-alerts .alert-table td[data-field]::before { content: attr(data-field); display: block; color: var(--muted); font-weight: 750; font-size: .74rem; margin-bottom: 3px; }
+          .inventory-alerts .alert-table td[data-field="Item"] { order: -2; grid-column: 1 / -1; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+          .inventory-alerts .alert-table :is(td[data-field="Resolution"], td[data-field="Stock"], td[colspan]) { grid-column: 1 / -1; }
+          .inventory-alerts .alert-table td[data-field="Resolution"] { border-top: 1px solid var(--border); }
+          .inventory-alerts .alert-table td[data-field="Stock"] .alert-stock { grid-template-columns: repeat(4,minmax(0,1fr)); }
+          .inventory-alerts .alert-table td[data-field="Resolution"]::before { display: none; }
+        }
+      `}</style>
       <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>Inventory Alerts</h1>
+
+      <InventoryQueueTabs current="alerts" scope={inventoryQueueScope(session.user)} search={q}
+        currentFilters={queueRememberedFilters("alerts", { status, type, perPage: String(perPage) })} />
 
       {errMsg ? (
         <div style={{ padding: 10, marginBottom: 10, border: "1px solid rgba(255,0,0,0.35)", borderRadius: 8 }}>
@@ -346,8 +446,8 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
         </div>
       ) : null}
 
-      <form method="get" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
-        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+      <form method="get" className="alert-filters">
+        <label>
           <span style={{ opacity: 0.8 }}>Status</span>
           <select name="status" defaultValue={status} style={{ padding: "6px 8px" }}>
             <option value="open">Open</option>
@@ -356,27 +456,27 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
           </select>
         </label>
 
-        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <label>
           <span style={{ opacity: 0.8 }}>Type</span>
           <select name="type" defaultValue={type === "all" ? "all" : type} style={{ padding: "6px 8px" }}>
             <option value="all">All</option>
-            <option value="NEGATIVE_ON_HAND">NEGATIVE_ON_HAND</option>
-            <option value="BELOW_MIN">BELOW_MIN</option>
-            <option value="TECH_REQUEST_ORDER">TECH_REQUEST_ORDER</option>
+            <option value="NEGATIVE_ON_HAND">Negative stock</option>
+            <option value="BELOW_MIN">Below minimum</option>
+            <option value="TECH_REQUEST_ORDER">Technician reorder request</option>
           </select>
         </label>
 
-        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <label>
           <span style={{ opacity: 0.8 }}>Search</span>
           <LiveInventorySearchField
             name="q"
             defaultValue={q}
             placeholder="sku, item name, store, tech, ticket id…"
-            style={{ padding: "6px 8px", width: "min(320px, 100%)" }}
+            style={{ padding: "6px 8px" }}
           />
         </label>
 
-        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <label>
           <span style={{ opacity: 0.8 }}>Per page</span>
           <select name="perPage" defaultValue={String(perPage)} style={{ padding: "6px 8px" }}>
             <option value="10">10</option>
@@ -390,7 +490,7 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
           Apply
         </button>
 
-        <Link href="/admin/inventory-alerts" style={{ padding: "6px 10px", textDecoration: "underline" }}>
+        <Link href="/admin/inventory-alerts" className="alert-reset">
           Reset
         </Link>
       </form>
@@ -401,96 +501,82 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
           : `Showing ${(safePage - 1) * perPage + 1}-${Math.min(safePage * perPage, total)} of ${total}`}
       </div>
 
-      <div
-        style={{
-          marginBottom: 10,
-          padding: 10,
-          border: "1px solid rgba(128,128,128,0.25)",
-          borderRadius: 8,
-          display: "flex",
-          gap: 8,
-          alignItems: "center",
-          flexWrap: "wrap",
-        }}
-      >
-        <span style={{ opacity: 0.85, fontSize: 12 }}>
-          Bulk resolve selected open alerts. Note is required when any selected alert is <code>TECH_REQUEST_ORDER</code>.
-        </span>
-        <SelectionButtons />
-        <form
-          id={bulkResolveFormId}
-          action={bulkResolveAlertsAction}
-          style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
-        >
+      {canResolve && <div className="alert-bulk">
+        <p>Resolve multiple open alerts. A note is required for technician reorder requests.</p>
+        <SelectionButtons key={backUrl} />
+        <form id={bulkResolveFormId} action={bulkResolveAlertsAction}>
           <input type="hidden" name="back" value={backUrl} />
-          <input name="note" placeholder="resolve note (optional unless TECH_REQUEST_ORDER selected)" style={{ padding: "6px 8px", width: 340 }} />
-          <button type="submit" style={{ padding: "6px 10px", fontWeight: 700 }}>
-            Resolve Selected
-          </button>
+          <label>
+            Resolution note
+            <input name="note" placeholder="Add a note for the selected alerts" />
+          </label>
+          <button type="submit">Resolve Selected</button>
         </form>
-      </div>
+      </div>}
 
-      <div style={{ overflowX: "hidden", maxWidth: "100%", border: "1px solid rgba(128,128,128,0.25)", borderRadius: 8 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-          <thead>
-            <tr>
-              {["Select", "Created", "Type", "Item", "Store", "Ticket", "Delta", "OnHand/Ordered/Avail/Min", "Status", "Resolve"].map(
-                (h) => (
-                  <th
-                    key={h}
-                    style={{
-                      textAlign: "left",
-                      padding: "10px 10px",
-                      borderBottom: "1px solid rgba(128,128,128,0.25)",
-                      fontSize: 12,
-                      opacity: 0.85,
-                      whiteSpace: "normal",
-                      overflowWrap: "anywhere",
-                    }}
-                  >
-                    {h}
-                  </th>
-                )
-              )}
+      {showBacklog && stockCount + requestCount > 0 && (
+        <details className="alert-backlog">
+          <summary>Resolve alert backlog across all pages</summary>
+          <form action={resolveBacklogAction}>
+            <p>
+              Current filters: {stockCount.toLocaleString("en-US")} open stock alerts and {requestCount.toLocaleString("en-US")} open technician reorder requests. New alerts and resolved history are not affected.
+            </p>
+            {!!requestCount && <>
+              <label><input type="checkbox" name="includeTechRequests" value="yes" /> Include technician reorder requests (removes their flags from Needs Ordering)</label>
+              <label>Resolution note for included technician requests <input type="text" name="technicianNote" maxLength={300} /></label>
+            </>}
+            <label><input type="checkbox" name="confirmBacklog" value="yes" required /> I reviewed the filters and want to resolve the matching open alerts shown above.</label>
+            <button type="submit">Resolve matching backlog</button>
+          </form>
+        </details>
+      )}
+
+      <div className="alert-table-shell">
+        <table className="alert-table" role="table" aria-label="Inventory alerts">
+          <thead role="rowgroup">
+            <tr role="row">
+              {["Select", "Created", "Type", "Item", "Store", "Ticket", "Change", "Stock", "Status", "Resolution"].map((h) => (
+                <th role="columnheader" scope="col" key={h}>{h}</th>
+              ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {rows.map((r) => {
               const resolved = !!r.resolvedAt;
               const ticketLink = r.checkoutId ? `/admin/maintenance-tickets/${r.checkoutId}/invoice` : null;
               const noteRequired = r.type === "TECH_REQUEST_ORDER";
 
               return (
-                <tr key={r.id} style={{ borderBottom: "1px solid rgba(128,128,128,0.15)" }}>
-                  <td style={{ padding: 10 }}>
-                    {resolved ? (
+                <tr key={r.id} role="row" style={{ borderBottom: "1px solid rgba(128,128,128,0.15)" }}>
+                  <td role="cell" data-field="Select">
+                    {resolved || !canResolve ? (
                       <span style={{ opacity: 0.45 }}>—</span>
                     ) : (
                       <input type="checkbox" name="alertIds" value={r.id} form={bulkResolveFormId} aria-label={`Select alert ${r.id}`} />
                     )}
                   </td>
-                  <td style={{ padding: 10 }}>{new Date(r.createdAt).toLocaleString()}</td>
-                  <td style={{ padding: 10, fontFamily: "monospace" }}>{r.type}</td>
+                  <td role="cell" data-field="Created">{new Date(r.createdAt).toLocaleString()}</td>
+                  <td role="cell" data-field="Type">{alertLabels[r.type]}</td>
 
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-field="Item">
                     <div style={{ fontWeight: 700 }}>{r.item?.sku}</div>
                     <div style={{ opacity: 0.85, fontSize: 12 }}>
                       {r.item?.name}
                       {r.item?.partNumber ? ` • ${r.item.partNumber}` : ""}
                     </div>
                     {r.note ? (
-                      <div style={{ marginTop: 6, fontSize: 12, opacity: 0.85, maxWidth: 520, whiteSpace: "pre-wrap" }}>
+                      <div className="alert-note" style={{ marginTop: 6, fontSize: 12, opacity: 0.85, maxWidth: 520, whiteSpace: "pre-wrap" }}>
                         {r.note}
                       </div>
                     ) : null}
                   </td>
 
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-field="Store">
                     <div style={{ fontWeight: 600 }}>{r.storeName || "-"}</div>
                     <div style={{ opacity: 0.75, fontSize: 12 }}>{r.createdByName ? `By: ${r.createdByName}` : ""}</div>
                   </td>
 
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-field="Ticket">
                     {r.checkoutId && ticketLink ? (
                       <Link href={ticketLink} style={{ textDecoration: "underline", fontFamily: "monospace", overflowWrap: "anywhere" }}>
                         {r.checkoutId.slice(0, 10)}…
@@ -500,36 +586,39 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
                     )}
                   </td>
 
-                  <td style={{ padding: 10 }}>{r.qtyDelta ?? "-"}</td>
+                  <td role="cell" data-field="Change">{r.qtyDelta ?? "—"}</td>
 
-                  <td style={{ padding: 10, fontFamily: "monospace", fontSize: 12 }}>
-                    {[r.onHandAfter ?? "-", r.orderedAfter ?? "-", r.availableAfter ?? "-", r.minQtyAtTime ?? "-"].join(" / ")}
+                  <td role="cell" data-field="Stock">
+                    <dl className="alert-stock">
+                      <div><dt>On hand</dt><dd>{r.onHandAfter ?? "—"}</dd></div>
+                      <div><dt>Ordered</dt><dd>{r.orderedAfter ?? "—"}</dd></div>
+                      <div><dt>Available</dt><dd>{r.availableAfter ?? "—"}</dd></div>
+                      <div><dt>Minimum</dt><dd>{r.minQtyAtTime ?? "—"}</dd></div>
+                    </dl>
                   </td>
 
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-field="Status">
                     {resolved ? (
                       <div>
-                        <div style={{ fontWeight: 700 }}>Resolved</div>
+                        <div className="alert-status">Resolved</div>
                         <div style={{ fontSize: 12, opacity: 0.85 }}>{r.resolvedByName ? `by ${r.resolvedByName}` : ""}</div>
                       </div>
                     ) : (
-                      <span style={{ fontWeight: 700 }}>Open</span>
+                      <span className="alert-status">Open</span>
                     )}
                   </td>
 
-                  <td style={{ padding: 10 }}>
-                    {resolved ? (
+                  <td role="cell" data-field="Resolution">
+                    {resolved || !canResolve ? (
                       <span style={{ opacity: 0.6 }}>—</span>
                     ) : (
-                      <form action={resolveAlertAction} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                      <form action={resolveAlertAction} className="row-note">
                         <input type="hidden" name="alertId" value={r.id} />
                         <input type="hidden" name="back" value={backUrl} />
-                        <input
-                          name="note"
-                          placeholder={noteRequired ? "required for TECH_REQUEST_ORDER" : "resolve note (optional)"}
-                          required={noteRequired}
-                          style={{ padding: "6px 8px", width: "min(220px, 100%)" }}
-                        />
+                        <label>
+                          Note {noteRequired ? "(required)" : "(optional)"}
+                          <input name="note" required={noteRequired} />
+                        </label>
                         <button type="submit" style={{ padding: "6px 10px", fontWeight: 700 }}>
                           Resolve
                         </button>
@@ -541,8 +630,8 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
             })}
 
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={10} style={{ padding: 14, opacity: 0.8 }}>
+              <tr role="row">
+                <td role="cell" colSpan={10} style={{ padding: 14, opacity: 0.8 }}>
                   No alerts match your filters.
                 </td>
               </tr>

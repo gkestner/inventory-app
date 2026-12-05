@@ -540,7 +540,7 @@ export default async function QuickCountEditorPage({
               No items assigned to this bin.
             </div>
           ) : (
-            <div style={{ marginTop: 10, overflowX: "auto" }}>
+            <div className="sp-scroll-table" role="region" aria-label="Quick Count items" tabIndex={0} style={{ marginTop: 10, overflowX: "auto" }}>
               <p role="status" data-quick-count-no-match hidden={!q || selectedRows.some((row) => inventoryItemSearchMatches(row, q))}>No matching items in this bin.</p>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>

@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "../office-records.module.css";
 import { useEffect, useRef, useState, useTransition, type CSSProperties, type FocusEvent } from "react";
 
 type Props = {
@@ -61,6 +62,7 @@ export default function ChecklistItemEditor({
 
   return (
     <form
+      className={styles.checklistEdit}
       ref={formRef}
       action={updateAction}
       style={{

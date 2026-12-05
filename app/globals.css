@@ -306,6 +306,67 @@ svg {
 .sp-login-reset a { color: var(--foreground); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .sp-login-notice { margin: 14px 14px 0; padding: 8px 12px; background: var(--success-bg); border-radius: var(--sp-radius); }
 
+/* Detail screens with side-by-side records scroll as a unit instead of
+   compressing identifiers, names, and controls into single-character columns. */
+@media screen {
+  .sp-scroll-table {
+    width: 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+  .sp-scroll-table:focus-visible, [data-locations-table]:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  .sp-scroll-table > table, :is(#invoice-pending, #invoice-history) table {
+    table-layout: auto;
+    max-inline-size: none;
+    min-inline-size: var(--sp-table-min, 42rem);
+  }
+  :is(.sp-scroll-table, #invoice-pending, #invoice-history) :is(th, td) {
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+  :is(.sp-scroll-table, #invoice-pending, #invoice-history) :is(th, td) :is(button, summary) {
+    word-break: normal;
+    overflow-wrap: normal;
+    min-height: 40px;
+  }
+}
+
+/* Simple recent-activity lists switch to cards when their own workspace
+   gets narrow, including narrow panels in an otherwise wide window. */
+@media screen {
+  .sp-card-table { container-type: inline-size; }
+  @container (max-width: 42rem) {
+    .sp-card-table > table, .sp-card-table tbody { display: block; min-inline-size: 0; background: transparent; }
+    .sp-card-table thead {
+      position: absolute; width: 1px; height: 1px;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    .sp-card-table tbody { display: grid; gap: 8px; }
+    .sp-card-table tbody tr {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start; border: 1px solid var(--border);
+      border-radius: var(--sp-radius, 10px); background: var(--surface);
+    }
+    .sp-card-table tbody td {
+      display: block; min-width: 0; padding: 8px 10px !important;
+      border: 0 !important; overflow-wrap: anywhere;
+    }
+    .sp-card-table tbody td[data-field]::before {
+      content: attr(data-field); display: block; font-size: .75rem;
+      color: var(--muted); font-weight: 750; margin-bottom: 3px;
+    }
+    .sp-card-table tbody td:is([data-wide-cell], [colspan]) { grid-column: 1 / -1; }
+    .sp-card-table tbody td[data-field="Actions"] a {
+      display: inline-flex; align-items: center; min-height: 44px;
+    }
+  }
+}
+
 /* Deep screens use a compact heading treatment instead of a second full banner.
    Browser-print output, kiosk dimensions and legacy labels are left alone. */
 @media screen {
@@ -1182,3 +1243,13 @@ body:has([data-admin-dashboard-root]) .app-admin-global-nav,
   .admin-layout-grid:has([data-admin-dashboard-root]) .site-nav-actions { width: 100%; }
   .app-preview-actions { width: 100%; }
 }
+
+/* Shared stock workflow navigation. */
+.inventory-queue-tabs { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-block: 10px 12px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--sp-radius, 10px); background: var(--surface); }
+.inventory-queue-caption { font-weight: 800; color: var(--muted); font-size: .76rem; text-transform: uppercase; letter-spacing: .09em; }
+.inventory-queue-links { display: flex; flex-wrap: wrap; gap: 5px; }
+.inventory-queue-links > :is(a, span) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 5px 11px; border: 1px solid transparent; border-radius: 7px; font-size: .9rem; font-weight: 750; text-decoration: none; color: var(--foreground); }
+.inventory-queue-links > a:hover { background: var(--surface-2); }
+.inventory-queue-links > [aria-current="page"] { background: var(--surface-2); border-color: var(--border); box-shadow: inset 0 -2px var(--sp-accent, #b51230); }
+.inventory-queue-links > a:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+@media print { .inventory-queue-tabs { display: none; } }

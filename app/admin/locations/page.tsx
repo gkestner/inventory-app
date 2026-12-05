@@ -1053,6 +1053,9 @@ export default async function AdminLocationsPage({ searchParams }: { searchParam
 
       <div
         data-locations-table
+        role="region"
+        aria-label="Store locations"
+        tabIndex={0}
         style={{
           overflowX: "auto",
           WebkitOverflowScrolling: "touch",

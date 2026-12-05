@@ -1,3 +1,4 @@
+import styles from "../office-records.module.css";
 // app/admin/work-orders/[id]/page.tsx
 import type { CSSProperties } from "react";
 import Link from "next/link";
@@ -659,7 +660,7 @@ export default async function AdminWorkOrderDetailPage({
   }
 
   return (
-    <main style={{ padding: 16 }}>
+    <main className={styles.screen} style={{ padding: 16 }}>
       <div style={shell}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Link href="/admin/work-orders" style={{ ...btn, textDecoration: "none", display: "inline-block" }}>
@@ -735,7 +736,7 @@ export default async function AdminWorkOrderDetailPage({
           <h2 style={{ fontSize: 16, fontWeight: 900, marginTop: 0 }}>Edit</h2>
 
           <form action={saveAction} style={{ display: "grid", gap: 12 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className={styles.stack} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <label style={label}>
                 Location
                 <select name="locationId" defaultValue={workOrder.locationId} style={input}>
@@ -765,7 +766,7 @@ export default async function AdminWorkOrderDetailPage({
                 updatedAt={workOrder.updatedAt.toISOString()} mode="admin" style={{ ...input, minHeight: 90 }} />
             </label>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className={styles.stack} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <label style={label}>
                 Start Time
                 <input
@@ -787,7 +788,7 @@ export default async function AdminWorkOrderDetailPage({
               </label>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className={styles.stack} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <label style={label}>
                 Starting Mileage
                 <input type="number" name="startingMileage" defaultValue={workOrder.startingMileage ?? ""} style={input} />
@@ -854,7 +855,7 @@ export default async function AdminWorkOrderDetailPage({
           </div>
 
           <form action={addAttachmentAction} style={{ display: "grid", gap: 10 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className={styles.stack} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <label style={label}>
                 File Name
                 <input name="fileName" required placeholder="invoice-photo.jpg" style={input} />
@@ -864,7 +865,7 @@ export default async function AdminWorkOrderDetailPage({
                 <input name="url" required placeholder="https://... or gs://..." style={input} />
               </label>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+            <div className={styles.stack} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
               <label style={label}>
                 Content Type
                 <input name="contentType" placeholder="image/jpeg" style={input} />
@@ -883,7 +884,7 @@ export default async function AdminWorkOrderDetailPage({
             </button>
           </form>
 
-          <div style={{ marginTop: 12, border, borderRadius: 12, overflow: "auto" }}>
+          <div className={styles.tableScroll} role="region" tabIndex={0} aria-label="Attachment records" style={{ marginTop: 12, border, borderRadius: 12, overflow: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
               <thead>
                 <tr>
