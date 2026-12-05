@@ -258,7 +258,7 @@ export default function CustomReportBuilder() {
     <main>
       <div style={{ maxWidth: 1480, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Create Report</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Create Report</h1>
           <Link href="/admin/reports" style={{ ...button, textDecoration: "none" }}>
             Reports Hub
           </Link>
@@ -270,7 +270,7 @@ export default function CustomReportBuilder() {
           </button>
         </div>
 
-        <section style={{ marginTop: 14, display: "grid", gridTemplateColumns: "360px minmax(0, 1fr)", gap: 14 }}>
+        <section data-report-builder-grid style={{ marginTop: 14, display: "grid", gridTemplateColumns: "360px minmax(0, 1fr)", gap: 14 }}>
           <div style={{ display: "grid", gap: 12, alignSelf: "start" }}>
             <div style={panel}>
               <h2 style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 900 }}>Data Source</h2>
@@ -432,36 +432,38 @@ export default function CustomReportBuilder() {
 function ReportTable({ columns, rows, compact }: { columns: FieldDefinition[]; rows: ReportRow[]; compact: boolean }) {
   const border = "1px solid var(--border)";
   return (
-    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: compact ? "auto" : "fixed" }}>
-      <thead>
-        <tr>
-          {columns.map((column) => (
-            <th key={column.key} style={{ textAlign: "left", padding: compact ? 7 : 10, borderBottom: border, fontSize: 12, color: "var(--muted)" }}>
-              {column.label}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, rowIndex) => (
-          <tr key={`row-${rowIndex}`} style={{ borderBottom: border }}>
-            {columns.map((column) => {
-              const value = row[column.key] ?? null;
-              return (
-                <td key={column.key} style={{ padding: compact ? 7 : 10, fontSize: compact ? 12 : 13, wordBreak: "break-word", verticalAlign: "top" }}>
-                  {column.kind === "url" && value ? (
-                    <a href={String(value)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--brand)", fontWeight: 800 }}>
-                      Open
-                    </a>
-                  ) : (
-                    formatValue(value, column.kind)
-                  )}
-                </td>
-              );
-            })}
+    <div data-report-scroll role="region" tabIndex={0} aria-label="Custom report results table">
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: compact ? "auto" : "fixed" }}>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column.key} style={{ textAlign: "left", padding: compact ? 7 : 10, borderBottom: border, fontSize: 12, color: "var(--muted)" }}>
+                {column.label}
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row, rowIndex) => (
+            <tr key={`row-${rowIndex}`} style={{ borderBottom: border }}>
+              {columns.map((column) => {
+                const value = row[column.key] ?? null;
+                return (
+                  <td key={column.key} style={{ padding: compact ? 7 : 10, fontSize: compact ? 12 : 13, wordBreak: "break-word", verticalAlign: "top" }}>
+                    {column.kind === "url" && value ? (
+                      <a href={String(value)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--brand)", fontWeight: 800 }}>
+                        Open
+                      </a>
+                    ) : (
+                      formatValue(value, column.kind)
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

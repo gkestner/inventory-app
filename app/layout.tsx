@@ -334,20 +334,9 @@ export default async function RootLayout({
 
         {/* Admin-only preview controls (single source of truth; do NOT duplicate in AdminNav/UserNav) */}
         {canUsePreview ? (
-          <div
-            className="app-preview-controls"
-            style={{
-              zIndex: 60,
-              borderBottom: border,
-              background: bg,
-              color: fg,
-              padding: "10px 12px",
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              flexWrap: "wrap",
-            }}
-          >
+          <details className="app-preview-controls">
+            <summary className="app-preview-toggle">Admin Options</summary>
+            <div className="app-preview-content">
             <div style={{ fontSize: 13, fontWeight: 900 }}>
               Preview Mode:{" "}
               <span style={{ textDecoration: "underline" }}>{preview === "USER" ? "USER" : "ADMIN"}</span> (UI-only)
@@ -447,7 +436,8 @@ export default async function RootLayout({
                 </button>
               </form>
             </div>
-          </div>
+            </div>
+          </details>
         ) : null}
 
         {demoMode ? (
@@ -467,7 +457,7 @@ export default async function RootLayout({
           </div>
         ) : null}
 
-        {showAdminNav ? <AdminNav /> : null}
+        {showAdminNav ? <div className="app-admin-global-nav"><AdminNav /></div> : null}
         {shouldRenderUserNav ? <UserNav /> : null}
         <PwaRegisterClient />
         <NotificationSoundClient />

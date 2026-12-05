@@ -217,10 +217,10 @@ export default async function EmployeeLiveOrdersPage() {
     orders.map((order) => order.id),
   );
 
-  const border = "1px solid rgba(128,128,128,0.25)";
+  const border = "1px solid var(--border)";
   const fg = "var(--foreground)";
   const surface = "var(--background)";
-  const soft = "rgba(255,255,255,0.03)";
+  const soft = "var(--surface-2)";
 
   const wrap: CSSProperties = { padding: 16, color: fg, display: "grid", gap: 12 };
 
@@ -266,7 +266,7 @@ export default async function EmployeeLiveOrdersPage() {
 
       <div className="live-orders-header" style={header}>
         <div>
-          <h1 style={title}>Live Orders</h1>
+          <h1 className="sp-route-title" style={title}>Live Orders</h1>
           <div style={muted}>Shows Ordered → Arrived → Added to Inventory. Added items stay visible here for {retentionDays} day{retentionDays === 1 ? "" : "s"}.</div>
         </div>
 

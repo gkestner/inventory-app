@@ -226,7 +226,7 @@ export default async function ItemsNotCheckedOutReportPage({
     <main style={{ padding: 16 }}>
       <div style={{ padding: 16, maxWidth: 1450, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Items Not Checked Out</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Items Not Checked Out</h1>
           <Link href="/admin/reports" style={{ padding: "10px 14px", borderRadius: 12, border, background: "var(--background)", color: "var(--foreground)", textDecoration: "none", fontWeight: 900 }}>
             Back to Reports
           </Link>
@@ -286,7 +286,7 @@ export default async function ItemsNotCheckedOutReportPage({
           </div>
         </section>
 
-        <div style={{ marginTop: 12, border, borderRadius: 10, overflowX: "auto" }}>
+        <div data-report-scroll role="region" aria-label="Items not checked out table" tabIndex={0} style={{ marginTop: 12, border, borderRadius: 10, overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
             <thead>
               <tr>

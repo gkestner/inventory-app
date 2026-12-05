@@ -43,7 +43,7 @@ export default async function ScannerCountUntouchedReportPage() {
           }}
         >
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Scanner Count Untouched Parts</h1>
+            <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Scanner Count Untouched Parts</h1>
             <Link href="/admin/reports" style={{ textDecoration: "none", fontWeight: 800 }}>
               Back to Reports
             </Link>

@@ -769,7 +769,7 @@ export default async function AdminLocationsPage({ searchParams }: { searchParam
 
   return (
     <div style={{ padding: 16, width: "100%", margin: "0 auto" }}>
-      <h1 style={{ fontSize: 22, fontWeight: 900, marginBottom: 10 }}>Admin: Locations</h1>
+      <h1 className="sp-route-title" style={{ fontSize: 22, fontWeight: 900, marginBottom: 10 }}>Admin: Locations</h1>
 
       {errMsg ? (
         <div style={{ padding: 10, marginBottom: 10, border: "1px solid rgba(255,0,0,0.35)", borderRadius: 10 }}>

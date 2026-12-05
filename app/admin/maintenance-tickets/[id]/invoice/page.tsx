@@ -42,7 +42,7 @@ export default async function InvoicePage({
   if (!ticketId) {
     return (
       <div style={{ padding: 16 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 900, marginBottom: 10 }}>Invoice</h1>
+        <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 900, marginBottom: 10 }}>Invoice</h1>
         <div style={{ opacity: 0.85, marginBottom: 14 }}>Missing ticket id in route params.</div>
         <a href="/admin/maintenance-tickets" style={{ textDecoration: "underline" }}>
           ← Back to tickets
@@ -79,7 +79,7 @@ export default async function InvoicePage({
   if (!ticket) {
     return (
       <div style={{ padding: 16 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 900, marginBottom: 10 }}>Invoice</h1>
+        <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 900, marginBottom: 10 }}>Invoice</h1>
         <div style={{ opacity: 0.85, marginBottom: 14 }}>Ticket not found.</div>
         <a href="/admin/maintenance-tickets" style={{ textDecoration: "underline" }}>
           ← Back to tickets
@@ -136,7 +136,7 @@ export default async function InvoicePage({
     <div style={{ padding: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <h1 style={{ fontSize: 20, fontWeight: 900, marginBottom: 6 }}>Invoice</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 900, marginBottom: 6 }}>Invoice</h1>
           <div style={{ opacity: 0.85 }}>
             Ticket <span style={{ fontFamily: "monospace", fontWeight: 800 }}>{ticket.id}</span> •{" "}
             <b>{ticket.status}</b>

@@ -358,7 +358,7 @@ export default async function LiveOrdersPage() {
 
       <div className="live-orders-header" style={headerRow}>
         <div>
-          <h1 style={h1}>Admin: Live Orders</h1>
+          <h1 className="sp-route-title" style={h1}>Admin: Live Orders</h1>
           <div style={muted}>
             Shows the last 100 qualifying orders. Added-to-inventory rows stay visible for {retentionDays} day{retentionDays === 1 ? "" : "s"}. Use “Hide” to remove an order from the general-user Live Orders board.
           </div>

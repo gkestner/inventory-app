@@ -24,7 +24,7 @@ export default async function AccountSettingsPage() {
     <main style={{ padding: 16 }}>
       <div style={{ maxWidth: 860, margin: "0 auto", display: "grid", gap: 16 }}>
         <header style={{ border: "1px solid var(--border)", borderRadius: 16, padding: "clamp(14px, 2.5vw, 22px)", background: "var(--surface)" }}>
-          <h1 style={{ margin: 0, fontSize: "clamp(24px, 3vw, 32px)", fontWeight: 900 }}>Account Settings</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: "clamp(24px, 3vw, 32px)", fontWeight: 900 }}>Account Settings</h1>
           <p style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 16 }}>Choose how the app looks and how it prints for your account.</p>
           <Link href="/" style={{ display: "inline-flex", alignItems: "center", minHeight: 48, textDecoration: "underline" }}>
             Back to home

@@ -474,7 +474,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
       <div className="inventory-shell">
         <div className="inventory-header">
-          <h1 style={{ margin: 0, fontSize: 30, fontWeight: 900 }}>Inventory</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 30, fontWeight: 900 }}>Inventory</h1>
           <p style={{ margin: 0, fontSize: 16 }}>Find a part and see how many are in stock.</p>
           <div className="inventory-header-home" style={{ marginLeft: "auto" }}>
             <Link href="/" style={{ ...btn, display: "inline-flex", alignItems: "center" }}>Home</Link>

@@ -269,7 +269,7 @@ export default async function AdminWorkOrderChecklistsPage({ searchParams }: { s
   return (
     <main style={shell}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Work Order Checklists</h1>
+        <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Work Order Checklists</h1>
         <Link href="/admin/work-orders" style={btn}>Back to Work Orders</Link>
       </div>
 

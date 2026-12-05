@@ -312,7 +312,7 @@ export default async function AdminTravelLogPage({
 
   return (
     <main style={{ padding: 20, width: "100%", maxWidth: "100%", minWidth: 0 }}>
-      <h1 style={{ fontSize: 24, fontWeight: 900, marginBottom: 12 }}>Admin Travel Logs</h1>
+      <h1 className="sp-route-title" style={{ fontSize: 24, fontWeight: 900, marginBottom: 12 }}>Admin Travel Logs</h1>
 
       <div style={{ ...card, marginBottom: 12 }}>
         <form

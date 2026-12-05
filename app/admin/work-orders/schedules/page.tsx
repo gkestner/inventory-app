@@ -165,7 +165,7 @@ export default async function WorkOrderSchedulesPage() {
     <main style={{ padding: 16 }}>
       <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Work Order PM Scheduler</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Work Order PM Scheduler</h1>
           <Link href="/admin/work-orders" style={{ textDecoration: "none", fontWeight: 800 }}>
             Back to Work Orders
           </Link>

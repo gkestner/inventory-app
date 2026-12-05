@@ -100,7 +100,7 @@ export default async function ManualInvoiceEntryPage({
 
       <div className="manual-invoice-page-header">
         <div>
-          <h1>Manual Invoice Entry</h1>
+          <h1 className="sp-route-title">Manual Invoice Entry</h1>
           <p>Create an invoice for services, fees, and items that are not in inventory.</p>
         </div>
         <Link href="/admin/invoices" className="manual-invoice-back">← Invoices</Link>

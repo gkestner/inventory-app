@@ -574,9 +574,9 @@ export default async function AdminItemsPage({
           .office-items .item-filter-buttons { grid-column: 1 / -1; margin-left: 0 !important; flex-wrap: wrap; }
         }
       `}</style>
-      <header style={{ ...card, display: "grid", gap: 6, marginBottom: 12, background: "var(--surface)" }}>
+      <header className="sp-module-title" style={{ display: "grid", gap: 6, marginBottom: 12 }}>
         <h1 style={{ margin: 0, fontSize: "clamp(24px, 3.8vw, 32px)" }}>Items</h1>
-        <p style={{ margin: 0, color: "var(--muted)" }}>Find a part by name or number. Use filters for active and archived items.</p>
+        <p className="sp-module-description" style={{ margin: 0 }}>Find a part by name or number. Use filters for active and archived items.</p>
         <a href="#item-results" style={{ ...btn, display: "inline-flex", alignItems: "center", width: "fit-content" }}>Go to item search</a>
       </header>
 

@@ -632,7 +632,7 @@ export default async function AdminEquipmentTrackingPage({ searchParams }: { sea
             "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 70%)",
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Admin: Equipment Tracking</h1>
+        <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Admin: Equipment Tracking</h1>
         <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>
           Full equipment inventory log by location. Sections and fields are mapped to your master spreadsheet layout.
         </p>

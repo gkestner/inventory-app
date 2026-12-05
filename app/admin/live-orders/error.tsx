@@ -24,17 +24,17 @@ export default function LiveOrdersError({
   };
 
   const card: CSSProperties = {
-    border: "1px solid #e5e7eb",
+    border: "1px solid var(--border)",
     borderRadius: 12,
-    background: "#fff",
+    background: "var(--surface)",
     padding: 14,
     marginTop: 12,
   };
 
   const btn: CSSProperties = {
-    border: "1px solid #111827",
-    background: "#111827",
-    color: "#fff",
+    border: "1px solid var(--sp-navy)",
+    background: "var(--sp-navy)",
+    color: "var(--sp-navy-text)",
     borderRadius: 10,
     padding: "10px 12px",
     fontSize: 13,
@@ -44,11 +44,11 @@ export default function LiveOrdersError({
   const mono: CSSProperties = {
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
     fontSize: 12,
-    color: "#374151",
+    color: "var(--muted)",
     whiteSpace: "pre-wrap",
     wordBreak: "break-word",
-    background: "#f9fafb",
-    border: "1px solid #e5e7eb",
+    background: "var(--surface-2)",
+    border: "1px solid var(--border)",
     borderRadius: 10,
     padding: 10,
     marginTop: 10,
@@ -56,11 +56,11 @@ export default function LiveOrdersError({
 
   return (
     <main style={wrap}>
-      <h1 style={{ margin: 0, fontSize: 22 }}>Live Orders Board</h1>
+      <h1 className="sp-route-title" style={{ margin: 0, fontSize: 22 }}>Live Orders Board</h1>
 
       <div style={card}>
         <div style={{ fontWeight: 800, fontSize: 14 }}>Something went wrong.</div>
-        <div style={{ marginTop: 6, fontSize: 13, color: "#6b7280" }}>
+        <div style={{ marginTop: 6, fontSize: 13, color: "var(--muted)" }}>
           Try again. If it keeps happening, copy the details below.
         </div>
 

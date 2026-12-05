@@ -102,7 +102,7 @@ export default async function AdminRoleDetailPage({ params, searchParams }: Page
       <div style={{ maxWidth: 1200, margin: "0 auto", color: "var(--foreground)", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>{role.name}</h1>
+            <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>{role.name}</h1>
             <div style={{ opacity: 0.8, marginTop: 6 }}>
               {role.description ?? "No description"} · {role._count.users} user{role._count.users === 1 ? "" : "s"}
               {role.isSystem ? " · System role" : ""}

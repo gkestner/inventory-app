@@ -74,7 +74,7 @@ export default function ComplianceDashboard({ data, year, editable, actorId, fil
   const basePath = editable ? "/admin/preventative-maintenance/compliance" : "/maintenance/preventative-maintenance/compliance";
   return <RecipientDirectory users={data.users}><main className={styles.dashboard}>
     <header className={styles.hero}>
-      <div><p className={styles.eyebrow}>FACILITIES / COMPLIANCE</p><h1>Compliance &amp; Testing</h1><p className={styles.subtitle}>A clear view of service dates, upcoming work, and the people who need to know.</p></div>
+      <div><p className={styles.eyebrow}>FACILITIES / COMPLIANCE</p><h1 className="sp-route-title">Compliance &amp; Testing</h1><p className={styles.subtitle}>A clear view of service dates, upcoming work, and the people who need to know.</p></div>
       <div className={styles.headerLinks}>{canViewHistory && <Link prefetch={false} className={styles.button} href="/admin/reports/compliance-history">Compliance history <span aria-hidden="true">↗</span></Link>}<Link prefetch={false} className={styles.button} href={`${editable ? "/admin" : "/maintenance"}/preventative-maintenance?year=${year}`}>PM checklist <span aria-hidden="true">↗</span></Link></div>
     </header>
     <div className={styles.metrics} aria-label="Compliance summary">

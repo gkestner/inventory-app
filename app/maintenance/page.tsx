@@ -101,7 +101,6 @@ export default async function MaintenanceHomePage() {
     <main className="maintenance-home">
       <style>{`
         .maintenance-home { width: min(100%, 70rem); margin-inline: auto; padding: clamp(12px, 2vw, 22px); box-sizing: border-box; }
-        .maintenance-home-title { padding: clamp(16px, 3vw, 28px); border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 65%); }
         .maintenance-home-title h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
         .maintenance-home-title p { margin: 6px 0 0; line-height: 1.5; }
         .maintenance-home section { margin-top: 22px; }
@@ -114,9 +113,9 @@ export default async function MaintenanceHomePage() {
         .maintenance-home-links strong { font-size: 17px; }
         .maintenance-home-links span { color: var(--muted); line-height: 1.4; }
       `}</style>
-      <header className="maintenance-home-title">
+      <header className="maintenance-home-title sp-module-title">
         <h1>Maintenance Hub</h1>
-        <p>Find tools for your day, from work orders and parts to store maintenance.</p>
+        <p className="sp-module-description">Find tools for your day, from work orders and parts to store maintenance.</p>
       </header>
       {groups.length === 0 ? <p>No maintenance tools are assigned to your account.</p> : null}
       {groups.map((group) => (

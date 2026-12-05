@@ -683,7 +683,7 @@ export default async function AdminWorkOrderDetailPage({
               Undo Generate
             </button>
           </form>
-          <h1 style={{ fontSize: 22, fontWeight: 900, margin: 0 }}>Work Order</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 22, fontWeight: 900, margin: 0 }}>Work Order</h1>
           <div style={{ opacity: 0.8, fontSize: 12 }}>id: {workOrder.id}</div>
           {workOrder.workOrderNumber ? <div style={{ opacity: 0.8, fontSize: 12 }}>WO#: {workOrder.workOrderNumber}</div> : null}
         </div>

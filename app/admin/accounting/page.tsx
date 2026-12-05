@@ -21,13 +21,14 @@ const formatDate = new Intl.DateTimeFormat("en-US", {
 const statuses: Record<string, string> = { DRAFT: "In progress", SUBMITTED: "Pending", FINALIZED: "Archived" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
-type IconName = "coins" | "clipboard" | "invoice" | "store" | "cost" | "mileage";
+type IconName = "coins" | "clipboard" | "invoice" | "store" | "cost" | "mileage" | "layers";
 const icons: Record<IconName, string> = {
   coins: "M12 6c0 1.66-2.24 3-5 3S2 7.66 2 6s2.24-3 5-3 5 1.34 5 3ZM2 6v8c0 1.66 2.24 3 5 3m5-11v4m-10 0c0 1.66 2.24 3 5 3m15 0c0 1.66-2.24 3-5 3s-5-1.34-5-3 2.24-3 5-3 5 1.34 5 3Zm0 0v5c0 1.66-2.24 3-5 3s-5-1.34-5-3v-5",
   clipboard: "M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3m-6 0a3 3 0 0 1 6 0v2H9V4Zm0 9 2 2 4-4m-6 8h6",
   invoice: "M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v7h7M8 13h8m-8 4h8",
   store: "M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   cost: "m14 7 3 3 4-4a6 6 0 0 1-8 8l-7 7a2 2 0 1 1-3-3l7-7a6 6 0 0 1 8-8Z",
+  layers: "m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5",
   mileage: "M3 17a9 9 0 1 1 18 0v2H3Zm9-4 3-3m-3 3-2 2m-3-3h.01M12 8h.01m5 4h.01",
 };
 
@@ -138,22 +139,26 @@ export default async function AccountingPage({ searchParams }: { searchParams?: 
       </header>
 
       <form className={styles.filters} id="accounting-filters" method="get" action="/admin/accounting" aria-label="Accounting filters">
-        <label>From date<input type="date" name="from" defaultValue={from} /></label>
-        <label>Through date<input type="date" name="to" defaultValue={to} /></label>
+        <div className={styles.dates}>
+          <label>From date<input type="date" name="from" defaultValue={from} /></label>
+          <label>Through date<input type="date" name="to" defaultValue={to} /></label>
+        </div>
         {access.workOrders || access.reports ? (
-          <label>Store<select name="locationId" defaultValue={locationId}>
+          <label className={styles.filterField}>Store<select name="locationId" defaultValue={locationId}>
             <option value="">All stores</option>
             {locations.map(({ id, name, active }) => <option value={id} key={id}>{name}{active ? "" : " (inactive)"}</option>)}
           </select></label>
         ) : null}
         {access.invoices ? (
-          <label>Invoice vendor format<select name="vendor" defaultValue={vendor}>
+          <label className={styles.filterField}>Invoice vendor format<select name="vendor" defaultValue={vendor}>
             <option value="SUCCESS_PLUS">Success Plus</option>
             <option value="AMERICAN_PLUS">American Plus</option>
           </select></label>
         ) : null}
-        <button type="submit" className={styles.button}>Apply Filters</button>
-        <Link className={styles.textLink} href="/admin/accounting">Clear Filters</Link>
+        <div className={styles.filterActions}>
+          <button type="submit" className={`${styles.button} ${styles.navyButton}`}>Apply Filters</button>
+          <Link className={styles.textLink} href="/admin/accounting">Clear Filters</Link>
+        </div>
       </form>
       {dateRange.error || invalidLocation ? (
         <p className={styles.warning} role="alert">
@@ -171,7 +176,7 @@ export default async function AccountingPage({ searchParams }: { searchParams?: 
               <div>
                 <input id="accounting-work-order-search" type="search" name="q" form="accounting-filters"
                   defaultValue={q} maxLength={100} placeholder="Work order number, store, or technician" />
-                <button type="submit" form="accounting-filters" className={styles.button}>Find</button>
+                <button type="submit" form="accounting-filters" className={`${styles.button} ${styles.navyButton}`}>Find</button>
               </div>
             </div>
             {!dateRange.error && !invalidLocation ? (
@@ -188,10 +193,12 @@ export default async function AccountingPage({ searchParams }: { searchParams?: 
                     status: statuses[row.status] ?? row.status,
                   }))} />
                 </div>
-                <Link className={styles.textLink} href={href("/admin/work-orders", { q, ...dates })}>
-                  Open Work Order List
-                </Link>
-                {locationId ? <p className={styles.muted}>The full list carries over dates and search, not the store filter.</p> : null}
+                <div className={styles.workOrderFooter}>
+                  <Link className={styles.textLink} href={href("/admin/work-orders", { q, ...dates })}>
+                    Open Work Order List
+                  </Link>
+                  {locationId ? <p className={styles.muted}>The full list carries over dates and search, not the store filter.</p> : null}
+                </div>
               </>
             ) : null}
           </section>
@@ -202,30 +209,32 @@ export default async function AccountingPage({ searchParams }: { searchParams?: 
             <h2 id="accounting-invoices"><Icon name="invoice" />Invoices</h2>
             <div className={styles.queue}>
               <h3>Pending invoice generation</h3>
-              <p>Checked-out parts and pending manual invoices are grouped by store and vendor in the existing queue.</p>
+              <p>Review checked-out parts and pending manual invoices.</p>
               {dateRange.error ? null : (
-                <Link className={styles.button} href={href("/admin/invoices", invoiceQuery, "invoice-pending")}>
-                  View Pending by Store and Vendor
+                <Link className={`${styles.button} ${styles.queueLink}`} href={href("/admin/invoices", invoiceQuery, "invoice-pending")}>
+                  <Icon name="layers" /> View Pending by Store and Vendor
                 </Link>
               )}
             </div>
-            <p className={styles.muted}>Shortcuts open the existing invoice workflow. The store filter does not limit invoice batches; the last-batch actions appear only when a batch is available.</p>
             {dateRange.error ? null : (
               <div className={styles.invoiceActions}>
                 <Link className={`${styles.button} ${styles.primary}`} href={href("/admin/invoices", invoiceQuery, "invoice-generation")}>
                   Generate Invoices
                 </Link>
-                <Link className={styles.button} href={href("/admin/invoices", invoiceQuery, "invoice-last-batch")}>
+                <Link className={`${styles.button} ${styles.outlineAccent}`} href={href("/admin/invoices", invoiceQuery, "invoice-last-batch")}>
                   Undo Last Generated
                 </Link>
-                <Link className={styles.textLink} href={href("/admin/invoices", invoiceQuery, "invoice-last-batch")}>
-                  Reprint Last Batch
-                </Link>
-                <Link className={styles.textLink} href={href("/admin/invoices", invoiceQuery, "invoice-history")}>
-                  Recent Invoices, Print &amp; Export
-                </Link>
+                <div className={styles.invoiceLinks}>
+                  <Link className={styles.textLink} href={href("/admin/invoices", invoiceQuery, "invoice-last-batch")}>
+                    Reprint Last Batch
+                  </Link>
+                  <Link className={styles.textLink} href={href("/admin/invoices", invoiceQuery, "invoice-history")}>
+                    Recent Invoices, Print &amp; Export
+                  </Link>
+                </div>
               </div>
             )}
+            <p className={styles.muted}>The store filter doesn’t apply to invoice batches. Undo and reprint require a generated batch.</p>
           </section>
         ) : null}
       </div>

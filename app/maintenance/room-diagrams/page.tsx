@@ -239,12 +239,11 @@ export default async function MaintenanceRoomDiagramsPage({
             border: "1px solid var(--border)",
             borderRadius: 16,
             padding: 16,
-            background:
-              "linear-gradient(155deg, color-mix(in srgb, var(--brand) 10%, var(--surface)) 0%, var(--surface) 65%)",
+            background: "var(--surface)",
             boxShadow: "var(--shadow)",
           }}
         >
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 950 }}>Maintenance Room Diagrams</h1>
+          <h1 className="sp-route-title">Maintenance Room Diagrams</h1>
           <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.5 }}>
             Search a part and view where it sits in the room: maintenance location, shelf, and bin position.
           </p>

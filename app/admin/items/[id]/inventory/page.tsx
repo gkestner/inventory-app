@@ -91,7 +91,7 @@ export default async function ItemInventoryPage({
   if (!item) {
     return (
       <main style={{ padding: 16 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 800 }}>Item Inventory</h1>
+        <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 800 }}>Item Inventory</h1>
         <p style={{ marginTop: 12 }}>Item not found.</p>
       </main>
     );
@@ -395,7 +395,7 @@ export default async function ItemInventoryPage({
           </form>
         </div>
       </div>
-      <h1 style={{ fontSize: 20, fontWeight: 900 }}>Item Inventory</h1>
+      <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 900 }}>Item Inventory</h1>
       <div style={{ marginTop: 6, opacity: 0.8 }}>
         <b>{item.sku}</b> — {item.name}
         {item.partNumber ? <span> (PN: {item.partNumber})</span> : null}

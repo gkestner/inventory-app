@@ -260,11 +260,10 @@ export default async function MaintenancePreventativeMaintenancePage({
       <section
         style={{
           ...card,
-          background:
-            "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 70%)",
+          background: "var(--surface)",
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Preventative Maintenance</h1>
+        <h1 className="sp-route-title">Preventative Maintenance</h1>
         <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>
           PM list for your assigned primary stores. Year is editable so you can switch between annual sheets.
         </p>

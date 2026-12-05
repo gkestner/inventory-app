@@ -211,7 +211,7 @@ export default async function WorkOrderCostReportPage({ searchParams }: { search
     <main style={{ padding: 16 }}>
       <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Work Order Labor + Cost Rollups</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Work Order Labor + Cost Rollups</h1>
           <Link href="/admin/reports" style={{ textDecoration: "none", fontWeight: 800 }}>
             Back to Reports
           </Link>
@@ -237,7 +237,7 @@ export default async function WorkOrderCostReportPage({ searchParams }: { search
           <button type="submit" style={{ width: 180, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border)", fontWeight: 800 }}>Run Rollup</button>
         </form>
 
-        <section style={{ border: "1px solid var(--border)", borderRadius: 12, background: "var(--surface)", overflow: "auto" }}>
+        <section data-report-scroll role="region" aria-label="Work order costs table" tabIndex={0} style={{ border: "1px solid var(--border)", borderRadius: 12, background: "var(--surface)", overflow: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>

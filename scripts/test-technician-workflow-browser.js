@@ -12,8 +12,8 @@ const { technicianStartingMileage } = require("../app/maintenance/work-orders/te
 const tech = "tech-test";
 const date = new Date("2026-12-04T15:00:00Z");
 const picker = (id, name) => ({ id, name, active: true, receiptEnabled: true });
-const first = picker("one", "Fixture First Store");
-const next = picker("two", "Fixture Second Store");
+const first = picker("one", "Sample Store A");
+const next = picker("two", "Sample Store B");
 let order = null, carry = null;
 let permissions = new Set([Permission.VIEW_WORK_ORDERS, Permission.CREATE_WORK_ORDERS, Permission.SUBMIT_OWN_WORK_ORDERS, Permission.UPDATE_OWN_WORK_ORDERS, Permission.VIEW_INVENTORY, Permission.VIEW_MAINTENANCE_REQUESTS]);
 const audit = [], pings = [];
@@ -41,7 +41,7 @@ const db = {
     findMany: async ({ where }) => {
       assert.deepEqual(where.OR, [{ assignedMaintenanceUserId: tech }, { maintenanceAssignees: { some: { userId: tech } } }]);
       assert.equal(where.archivedAt, null);
-      return [{ id: where.status, title: where.status === "OPEN" ? "Fixture Assigned Job" : "Fixture Completed Job", location: first, createdAt: date, resolvedAt: date }];
+      return [{ id: where.status, title: where.status === "OPEN" ? "Replace walk-in door gasket" : "Check prep cooler thermostat", location: first, createdAt: date, resolvedAt: date }];
     },
   },
   workOrder: { findFirst: async () => order?.status === "DRAFT" ? order : null, findMany: async () => order ? [order] : [] },
@@ -57,12 +57,15 @@ const mocks = {
   "@/app/lib/permissions": { loadUserPermissions: async () => ({ allowAll: false, permissions }), hasAnyPermission: (perms, keys) => keys.some((key) => perms.permissions.has(key)) },
   "@/app/lib/work-order-notes": { saveWorkOrderFormNotes: async (_tx, _id, form) => { order.notes = String(form.get("notes") ?? ""); } },
   "@/app/lib/work-order-equipment": {
-    listWorkOrderEquipmentCategories: async () => [], listChecklistItems: async () => [], listChecklistSelectionsForWorkOrders: async () => [],
+    listWorkOrderEquipmentCategories: async () => [
+      {key:"OVEN",label:"Oven",sortOrder:1,active:true},
+      {key:"WALK_IN",label:"Walk-in",sortOrder:2,active:true},
+      {key:"OTHER",label:"Other",sortOrder:3,active:true},
+    ], listChecklistItems: async () => [], listChecklistSelectionsForWorkOrders: async () => [],
     groupChecklistItemsByArea: () => ({}), groupChecklistSelectionsByWorkOrder: () => ({}), buildChecklistItemIdSet: () => new Set(),
     parseChecklistItemIds: () => [], parseWorkOrderEquipmentAreas: () => [], syncWorkOrderChecklistSelections: async () => {},
     formatChecklistSelectionSummary: () => "", formatWorkOrderEquipmentAreaLabelWithLegacy: () => "", isLegacyWorkOrderEquipmentArea: () => false,
   },
-  "@/app/components/WorkOrderEquipmentSelector": () => null,
   "@/app/components/WorkOrderNotes": () => null,
 };
 const original = Module._load;
@@ -95,7 +98,7 @@ const redirected = (callback, path) => assert.rejects(callback, (error) => error
   try {
     const page = await browser.newPage({ viewport: { width: 350, height: 900 } });
     await page.route("https://tech-fixture.test/**", async (request) => request.fulfill({
-      contentType: "text/html", body: '<!doctype html><html data-theme="light"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + themeCss + 'body{margin:0;background:var(--background);color:var(--foreground)}</style>' + renderToStaticMarkup(await routePage({})) + '</html>',
+      contentType: "text/html", body: '<!doctype html><html data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + themeCss + 'body{margin:0;background:var(--background);color:var(--foreground)}</style>' + renderToStaticMarkup(await routePage({})) + '</html>',
     }));
     const reload = () => page.goto("https://tech-fixture.test/work-orders");
     await reload();
@@ -104,15 +107,36 @@ const redirected = (callback, path) => assert.rejects(callback, (error) => error
     assert(await startForm.locator('[name=startingMileage]').evaluate((el) => el.required && !el.readOnly));
     assert.equal(await page.getByRole("link", { name: "Current Inventory (read only)" }).count(), 1);
     assert.equal(await page.getByRole("link", { name: /checkout|return/i }).count(), 0);
-    assert.equal(await page.getByText("Fixture Assigned Job").count(), 1);
-    assert.equal(await page.getByText("Fixture Completed Job").count(), 1);
+    assert.equal(await page.getByText("Replace walk-in door gasket").count(), 1);
+    assert.equal(await page.getByText("Check prep cooler thermostat").count(), 1);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const equipmentAreas = startForm.locator(".tech-optional-equipment");
+    assert.equal(await equipmentAreas.getByRole("checkbox").count(), 0);
+    await equipmentAreas.locator("summary").focus();
+    await equipmentAreas.locator("summary").press("Enter");
+    assert.equal(await equipmentAreas.getByRole("checkbox").count(), 3);
+    await equipmentAreas.getByRole("checkbox", { name: "Oven" }).check();
+    await equipmentAreas.locator("summary").click();
+    await equipmentAreas.locator("summary").click();
+    assert.equal(await equipmentAreas.getByRole("checkbox", { name: "Oven" }).isChecked(), true);
+    await equipmentAreas.locator("summary").click();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (process.env.SCREEN_PREVIEW_DIR) {
+      await page.setViewportSize({ width: 1060, height: 775 });
+      await page.addStyleTag({ content: "body{font-family:system-ui,sans-serif}" });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+        await page.screenshot({ path: process.env.SCREEN_PREVIEW_DIR + "/Success_Plus_Streamlined_Maintenance_" + theme + ".png" });
+      }
+      await page.setViewportSize({ width: 350, height: 900 });
+      await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+    }
     const getPrimaryColors = () => startForm.getByRole("button", { name: "Start Day", exact: true }).evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
     const light = await getPrimaryColors();
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
     const dark = await getPrimaryColors();
-    assert.deepEqual(light, ["rgb(255, 255, 255)", "rgb(11, 107, 115)"]);
-    assert.deepEqual(dark, ["rgb(7, 16, 21)", "rgb(70, 185, 195)"]);
+    assert.deepEqual(light, ["rgb(255, 255, 255)", "rgb(23, 59, 98)"]);
+    assert.deepEqual(dark, ["rgb(11, 27, 44)", "rgb(141, 189, 240)"]);
 
     let view = await routePage({});
     await redirected(() => action(view)(form({ locationId: "one" })), /valid%20starting/);
@@ -155,7 +179,7 @@ const redirected = (callback, path) => assert.rejects(callback, (error) => error
     permissions = new Set([Permission.VIEW_WORK_ORDERS]);
     await reload();
     assert.equal(await page.getByRole("link", { name: /Current Inventory/ }).count(), 0);
-    assert.equal(await page.getByText("Fixture Assigned Job").count(), 0);
+    assert.equal(await page.getByText("Replace walk-in door gasket").count(), 0);
     console.log("PASS technician entry, permissions, assignments, manual first start, automatic carryover, guarded store switch, completion audit and End Day reset");
   } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

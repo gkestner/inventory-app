@@ -922,7 +922,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
 
       <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
         <div>
-          <h1 style={{ fontSize: 20, fontWeight: 900, marginBottom: 6 }}>Admin Users</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 900, marginBottom: 6 }}>Admin Users</h1>
           <div style={{ opacity: 0.8, marginBottom: 16 }}>
             Manage users, locations, and Permission Titles (RBAC templates).
           </div>

@@ -95,7 +95,7 @@ export default async function LocationChargesReportPage({
     <main style={{ maxWidth: 1450, margin: "0 auto", padding: 16, color: "var(--foreground)", display: "grid", gap: 14 }}>
       <section style={{ border, borderRadius: 14, background: "var(--surface)", padding: 16 }}>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 28, margin: 0 }}>Invoice Charges and Manual Entries</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 28, margin: 0 }}>Invoice Charges and Manual Entries</h1>
           <Link href="/admin/reports">← Reports Hub</Link>
           <Link href="/admin/reports/parts-checkout-by-location">Parts by location</Link>
         </div>
@@ -165,7 +165,7 @@ export default async function LocationChargesReportPage({
         ))}
       </section>
 
-      <section style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
+      <section data-report-scroll role="region" aria-label="Location charges table" tabIndex={0} style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1050 }}>
           <thead><tr>
             {["Charge date", "Location", "Item", "SKU / Part #", "Source", "Status", "Qty", "Unit price", "Subtotal", "Tax", "Total", "Invoice"].map((heading) => (

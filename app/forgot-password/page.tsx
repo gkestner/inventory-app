@@ -330,52 +330,55 @@ export default async function ForgotPasswordPage({ searchParams }: { searchParam
   }
 
   return (
-    <main style={{ maxWidth: 560, margin: "80px auto", padding: 16 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700 }}>Forgot your password?</h1>
-      <p style={{ marginTop: 12, lineHeight: 1.6 }}>
+    <main className="sp-login">
+      <header className="sp-module-title"><p className="sp-login-brand sp-module-description">Success Plus</p><h1>Reset your password</h1></header>
+      <div className="sp-login-form">
+      <p style={{ lineHeight: 1.5, color: "var(--muted)" }}>
         Enter your email to load your security question, then reset your password.
       </p>
 
       {error ? (
-        <div style={{ marginTop: 12, padding: 10, border: "1px solid #c66", borderRadius: 8, background: "#fff5f5" }}>
+        <div style={{ marginTop: 12, padding: 10, border: "1px solid var(--danger-border)", borderRadius: 8, background: "var(--danger-bg)" }}>
           {error}
         </div>
       ) : null}
 
       {ok ? (
-        <div style={{ marginTop: 12, padding: 10, border: "1px solid #6a6", borderRadius: 8, background: "#f4fff4" }}>
+        <div style={{ marginTop: 12, padding: 10, border: "1px solid var(--border)", borderRadius: 8, background: "var(--success-bg)" }}>
           {ok}
         </div>
       ) : null}
 
-      <form method="get" action="/forgot-password" style={{ display: "grid", gap: 10, marginTop: 16 }}>
+      <form method="get" action="/forgot-password" style={{ display: "grid", gap: 10, marginTop: 4 }}>
         <input
           name="email"
           type="email"
           required
           defaultValue={email}
           placeholder="Email"
-          style={{ padding: 10, border: "1px solid #ccc", borderRadius: 8 }}
+          aria-label="Email"
+          style={{ padding: 10, border: "1px solid var(--input-border)", borderRadius: 8 }}
         />
-        <button type="submit" style={{ padding: 10, borderRadius: 8 }}>
+        <button type="submit" className="site-action">
           Show Security Question
         </button>
       </form>
 
       {showResetForm ? (
-        <form action={resetWithSecurityQuestionAction} style={{ display: "grid", gap: 10, marginTop: 16 }}>
+        <form action={resetWithSecurityQuestionAction} style={{ display: "grid", gap: 10, marginTop: 4 }}>
           <input type="hidden" name="email" value={email} />
 
           <label style={{ display: "grid", gap: 6 }}>
             <span style={{ fontWeight: 700 }}>Security Question</span>
-            <div style={{ padding: 10, border: "1px solid #ccc", borderRadius: 8 }}>{promptText}</div>
+            <div style={{ padding: 10, border: "1px solid var(--input-border)", borderRadius: 8 }}>{promptText}</div>
           </label>
 
           <input
             name="securityAnswer"
             required
             placeholder="Your answer"
-            style={{ padding: 10, border: "1px solid #ccc", borderRadius: 8 }}
+            aria-label="Your answer"
+            style={{ padding: 10, border: "1px solid var(--input-border)", borderRadius: 8 }}
           />
 
           <input
@@ -383,8 +386,9 @@ export default async function ForgotPasswordPage({ searchParams }: { searchParam
             type="password"
             required
             placeholder="New password"
+            aria-label="New password"
             autoComplete="new-password"
-            style={{ padding: 10, border: "1px solid #ccc", borderRadius: 8 }}
+            style={{ padding: 10, border: "1px solid var(--input-border)", borderRadius: 8 }}
           />
 
           <input
@@ -392,18 +396,18 @@ export default async function ForgotPasswordPage({ searchParams }: { searchParam
             type="password"
             required
             placeholder="Confirm new password"
+            aria-label="Confirm new password"
             autoComplete="new-password"
-            style={{ padding: 10, border: "1px solid #ccc", borderRadius: 8 }}
+            style={{ padding: 10, border: "1px solid var(--input-border)", borderRadius: 8 }}
           />
 
-          <button type="submit" style={{ padding: 10, borderRadius: 8 }}>
+          <button type="submit" className="site-action">
             Reset Password
           </button>
         </form>
       ) : null}
 
-      <div style={{ marginTop: 20 }}>
-        <Link href="/login">Back to sign in</Link>
+      <p className="sp-login-reset"><Link href="/login">Back to sign in</Link></p>
       </div>
     </main>
   );

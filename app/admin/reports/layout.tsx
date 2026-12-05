@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import ReportExportControls from "./ReportExportControls";
+import styles from "./report-screens.module.css";
 
 export default function ReportsLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,8 +14,10 @@ export default function ReportsLayout({ children }: { children: React.ReactNode 
         table { min-width: 0 !important; }
         main, section { overflow: visible !important; }
       }`}</style>
-      <Suspense fallback={null}><ReportExportControls /></Suspense>
-      {children}
+      <div className={styles.scope}>
+        <Suspense fallback={null}><ReportExportControls /></Suspense>
+        {children}
+      </div>
     </>
   );
 }

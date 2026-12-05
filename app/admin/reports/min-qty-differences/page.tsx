@@ -338,7 +338,7 @@ export default async function MinQtyDifferencesReportPage({
           }}
         >
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <h1 style={{ fontSize: 30, fontWeight: 900, margin: 0 }}>Min Qty Differences</h1>
+            <h1 className="sp-route-title" style={{ fontSize: 30, fontWeight: 900, margin: 0 }}>Min Qty Differences</h1>
             <Link
               href="/admin/reports"
               style={{
@@ -549,7 +549,7 @@ export default async function MinQtyDifferencesReportPage({
               {query ? "No items match your search." : `All active items already match the ${forecastLabel} suggested minimum.`}
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div data-report-scroll role="region" aria-label="Minimum quantity differences table" tabIndex={0} style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "auto", minWidth: 1320 }}>
                 <thead>
                   <tr>

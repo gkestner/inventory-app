@@ -539,12 +539,12 @@ export default async function MaintenanceRequestsPage({
           style={{
             border: headerBorder,
             borderRadius: 16,
-            background: "linear-gradient(145deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 68%)",
+            background: "var(--surface)",
             boxShadow: "var(--shadow)",
             padding: 18,
           }}
         >
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 950 }}>Maintenance Requests</h1>
+          <h1 className="sp-route-title">Maintenance Requests</h1>
           <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.5 }}>
             Submit maintenance requests by store. Requests auto-route to the assigned maintenance technician and notify all primary technicians for that store.
           </p>

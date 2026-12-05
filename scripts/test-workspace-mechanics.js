@@ -37,8 +37,10 @@ test("redesign does not alter pending invoice generation, undo, printing or perm
   assert.ok(baselineActions.undoLastGeneratedAction, "Guard must cover the historical undo action");
   assert.ok(Object.keys(baselineActions).length >= 5);
   assert.deepEqual(namedServerActions(after, file), baselineActions);
-  // Layout links may use anchors, but invoice mechanics outside those anchors must be byte-for-byte equal.
+  // Allow only the exact heading class and the three layout anchors; all other source must match.
   const normalizedInvoice = after
+    .replaceAll('<h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Invoices</h1>',
+      '<h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Invoices</h1>')
     .replace(/^\s*id="invoice-last-batch"\r?\n/m, "")
     .replace(') : <div id="invoice-last-batch" />}', ") : null}")
     .replace(/ id="invoice-(generation|pending|history)"/g, "");

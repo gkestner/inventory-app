@@ -224,7 +224,7 @@ export default async function ReceiptEntryDetailPage({
     redirect("/maintenance/receipts");
   }
 
-  const border = "1px solid rgba(128,128,128,0.25)";
+  const border = "1px solid var(--border)";
 
   const card: CSSProperties = {
     border,
@@ -238,17 +238,17 @@ export default async function ReceiptEntryDetailPage({
 
   const metaRowStyle: CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "220px 1fr",
+    gridTemplateColumns: "minmax(0, min(38%, 220px)) minmax(0, 1fr)",
     gap: 8,
     padding: "8px 0",
     borderBottom: border,
   };
 
   return (
-    <main style={{ padding: 24, maxWidth: 1100, margin: "0 auto", display: "grid", gap: 14 }}>
+    <main style={{ padding: "clamp(12px, 2.5vw, 24px)", maxWidth: 1100, margin: "0 auto", display: "grid", gap: 14 }}>
       <section style={card}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Receipt Entry</h1>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <h1 className="sp-route-title">Receipt Entry</h1>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {canDeleteReceipts ? (
               <form action={deleteReceiptFromDetailAction}>

@@ -1,0 +1,73 @@
+/* The reports subtree uses one visual system; exported files keep their own styling. */
+.scope {
+  --report-navy: #102943;
+  --report-on-navy: #f7fafc;
+  --report-accent: #a30e25;
+  min-width: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(html:not([data-theme])) .scope {
+    --report-navy: #21374f;
+    --report-accent: #ffa0ad;
+  }
+}
+
+:global(html[data-theme="dark"]) .scope {
+  --report-navy: #21374f;
+  --report-accent: #ffa0ad;
+}
+
+@media screen {
+  .scope main { min-width: 0; }
+  .scope main h1 { max-width: 100%; overflow-wrap: anywhere; }
+  .scope :is(a, button, input, select, summary, [data-report-scroll]):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  .scope a[data-report-card]:focus-visible { outline-offset: 3px; }
+  .scope a[data-report-card]:hover { border-color: var(--report-accent) !important; }
+  .scope [data-report-section-title] {
+    border-inline-start: 3px solid var(--report-accent);
+    padding-inline-start: .55rem;
+  }
+  .scope [data-report-hero] {
+    border-top: 3px solid var(--report-accent) !important;
+    background: linear-gradient(130deg, var(--surface-2), var(--surface) 75%) !important;
+  }
+  .scope [data-report-scroll] {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto !important;
+    overscroll-behavior-inline: contain;
+  }
+  .scope table { font-variant-numeric: tabular-nums; }
+  .scope table thead { background: var(--report-navy); color: var(--report-on-navy); }
+  .scope table thead th {
+    color: inherit !important;
+    background: var(--report-navy) !important;
+    font-weight: 750;
+    line-height: 1.35;
+  }
+  .scope table thead th a { color: inherit !important; }
+  .scope table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+  .scope table tbody tr:focus-within { background: var(--surface-2); }
+  .scope :is(select, button, input:not([type="checkbox"], [type="radio"], [type="hidden"])) { max-width: 100%; }
+}
+
+@media screen and (max-width: 850px) {
+  .scope [data-report-builder-grid] { grid-template-columns: minmax(0, 1fr) !important; }
+  .scope [data-report-scroll] > table { min-width: 42rem; }
+  .scope form :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) {
+    min-width: 0 !important;
+    min-height: 40px;
+  }
+  .scope form button { min-height: 40px; }
+}
+
+/* The print layout retains its landscape rules and never includes the screen scroll treatment. */
+@media print {
+  .scope { display: contents; }
+  .scope [data-report-scroll] { overflow: visible !important; }
+  .scope [data-report-builder-grid] { grid-template-columns: 1fr !important; }
+}

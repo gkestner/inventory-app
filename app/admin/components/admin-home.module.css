@@ -1,36 +1,66 @@
-.home { display: grid; gap: 22px; max-width: 1240px; margin: 0 auto; padding: clamp(6px, 2vw, 24px); }
-.hero { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; padding: clamp(18px, 3vw, 30px); border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); }
-.hero h1 { margin: 0; font-size: clamp(28px, 4vw, 42px); line-height: 1.15; }
-.hero p:not(.eyebrow), .sectionHeading p { margin: 6px 0 0; color: var(--muted); }
-.eyebrow { margin: 0 0 9px; color: var(--muted); font-size: .76rem; font-weight: 800; letter-spacing: .12em; }
-.primary, .workspaceLink, .searchRow button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--foreground); font: inherit; font-weight: 750; text-decoration: none; }
-.primary { border-color: var(--brand); }
-.attention, .directory { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); padding: clamp(14px, 2.8vw, 25px); min-width: 0; }
-.directory { scroll-margin-top: 90px; }
-.sectionHeading h2 { margin: 0; font-size: clamp(22px, 3vw, 28px); }
-.attentionList, .toolList { list-style: none; margin: 16px 0 0; padding: 0; }
-.attentionList { border: 1px solid var(--border); border-radius: 12px; }
-.attentionList > li + li { border-top: 1px solid var(--border); }
-.attentionList li:first-child .attentionLink { border-radius: 11px 11px 0 0; }
-.attentionList li:last-child .attentionLink { border-radius: 0 0 11px 11px; }
-.attentionList li:only-child .attentionLink { border-radius: 11px; }
-.attentionLink { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: clamp(7px, 2vw, 16px); padding: 12px clamp(9px, 2vw, 16px); min-height: 62px; color: var(--foreground); text-decoration: none; }
-.attentionCopy, .toolLink { display: grid; gap: 3px; overflow-wrap: anywhere; }
-.attentionCopy > span, .toolLink > span { color: var(--muted); line-height: 1.4; }
-.attentionCount { border: 1px solid var(--border); border-radius: 20px; padding: 5px 9px; min-width: 31px; font-size: .9rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
-.attentionCount[data-state="open"] { border-color: var(--brand); background: var(--surface-2); }
-.attentionCount[data-state="unknown"] { font-size: .75rem; }
-.attentionArrow { font-size: 22px; color: var(--muted); }
-.workspaceRow { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Dashboard-only layout. The global theme still controls surfaces and text. */
+.home {
+  --admin-attention-ink: #a50b20;
+  --admin-attention-border: #ba2437;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 1140px;
+  margin-inline: auto;
+  padding: clamp(10px, 2.2vw, 24px);
+}
+@media (prefers-color-scheme: dark) {
+  :global(html:not([data-theme])) .home { --admin-attention-ink: #ff9ca8; --admin-attention-border: #ee7080; }
+}
+:global(html[data-theme="dark"]) .home { --admin-attention-ink: #ff9ca8; --admin-attention-border: #ee7080; }
+.hero { display: grid; gap: 4px; padding: 13px clamp(12px, 2.4vw, 22px); border-bottom: 3px solid var(--sp-accent); border-radius: var(--sp-radius); background: var(--sp-navy); color: var(--sp-navy-text); }
+.hero p, .workspaceLabel { margin: 0; font-weight: 750; font-size: .75rem; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.hero h1 { margin: 0; font-size: clamp(27px, 4vw, 38px); line-height: 1.13; letter-spacing: -.03em; }
+.hero p, .hero > span { color: var(--sp-on-navy-muted); }
+.hero > span { font-size: .91rem; }
+.overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; width: 100%; margin: 0; }
+@media (min-width: 780px) {
+  .overview[data-has-shortcuts="true"] { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+.attention, .quickPanel, .directory { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: clamp(12px, 2vw, 20px); }
+.attention h2, .quickPanel h2, .sectionHeading h2 { margin: 0 0 9px; color: var(--foreground); font-size: clamp(18px, 2.3vw, 22px); line-height: 1.2; letter-spacing: -.015em; }
+.attentionList, .toolList { list-style: none; padding: 0; margin: 0; }
+.attentionList > li { border-bottom: 1px solid var(--border); }
+.attentionLink { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 15px; align-items: center; gap: clamp(6px, 1.7vw, 12px); min-height: 52px; padding: 6px 4px; border-radius: 5px; color: var(--foreground); text-decoration: none; }
+.rowIcon, .attentionArrow { display: grid; place-items: center; color: var(--muted); }
+.rowIcon svg { width: 19px; height: 19px; }
+.attentionArrow svg { width: 14px; height: 14px; }
+.attentionCopy, .toolLink { overflow-wrap: anywhere; }
+.attentionCount { border-radius: 20px; padding: 2px 8px; min-width: 28px; font-size: .82rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; background: var(--surface-2); }
+.attentionCount[data-state="open"] { color: var(--admin-attention-ink); background: color-mix(in srgb, var(--admin-attention-ink) 9%, var(--surface)); }
+.attentionCount[data-state="unknown"] { font-size: .7rem; }
+.quickTools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.quickTool { display: flex; align-items: center; gap: clamp(5px, 1vw, 12px); overflow-wrap: anywhere; min-height: 55px; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 7px clamp(6px, 1.2vw, 13px); color: var(--foreground); text-decoration: none; font-size: clamp(.83rem, 1.4vw, .98rem); font-weight: 720; line-height: 1.18; }
+.quickTool svg { width: 20px; height: 20px; flex: 0 0 20px; color: var(--brand); }
+.otherQueues { margin-top: 2px; }
+.otherQueues summary { min-height: 44px; padding: 11px 2px 5px; font-size: .88rem; font-weight: 700; cursor: pointer; }
+.otherQueues summary span { color: var(--muted); }
+.otherQueues .queueStatus { display: inline-block; margin-inline-start: 6px; border-radius: 999px; padding: 1px 7px; font-size: .75rem; font-weight: 750; vertical-align: middle; background: var(--surface-2); }
+.otherQueues .queueStatus[data-state="open"] { color: var(--admin-attention-ink); background: color-mix(in srgb, var(--admin-attention-ink) 9%, var(--surface)); }
+.workspaceRow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; border-block: 1px solid var(--border); padding: 2px 0; }
+.workspaceLabel { margin-inline-end: 8px; }
+.workspaceLink, .searchRow button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 6px 11px; border-radius: 7px; color: var(--foreground); font: inherit; font-weight: 700; text-decoration: none; }
+.searchRow button { border: 1px solid var(--border); background: var(--surface); }
+.workspaceLink > span { color: var(--muted); }
+.directory { scroll-margin-top: 90px; width: 100%; box-sizing: border-box; }
+.sectionHeading h2 { margin-bottom: 0; }
+.sectionHeading p { margin: 4px 0 0; color: var(--muted); }
 .searchForm { margin: 16px 0 0; display: grid; gap: 6px; }
 .searchForm label { font-weight: 750; }
 .searchRow { display: flex; flex-wrap: wrap; gap: 8px; }
-.searchRow input { flex: 1 1 170px; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); color: var(--foreground); font: inherit; }
+.searchRow input { flex: 1 1 170px; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--input-bg); color: var(--input-fg); font: inherit; }
 .searchRow button { cursor: pointer; }
 .resultCount, .empty { color: var(--muted); }
 .toolGroup { margin: 20px 0; }
 .toolGroup h3 { margin: 0; font-size: 1.05rem; }
 .toolList { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; margin-top: 9px; }
-.toolLink { height: 100%; min-height: 72px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface); color: var(--foreground); text-decoration: none; }
-.attentionLink:hover, .primary:hover, .workspaceLink:hover, .toolLink:hover, .searchRow button:hover { background: var(--surface-2); }
-.home :is(a, button, input):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.toolLink > span { color: var(--muted); line-height: 1.4; }
+.toolLink { display: grid; gap: 3px; height: 100%; min-height: 72px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface); color: var(--foreground); text-decoration: none; }
+.attentionLink:hover, .quickTool:hover, .workspaceLink:hover, .toolLink:hover, .searchRow button:hover { background: var(--surface-2); }
+.home :is(a, button, input, summary):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }

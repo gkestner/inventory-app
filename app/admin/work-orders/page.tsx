@@ -644,7 +644,7 @@ export default async function AdminWorkOrdersPage({
     <main style={{ padding: 16 }}>
       <div style={{ maxWidth: 1320, margin: "0 auto" }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Admin: Work Orders</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Admin: Work Orders</h1>
           <Link href="/maintenance/work-orders/office-entry" style={btn}>
             Office Entry
           </Link>

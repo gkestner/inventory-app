@@ -14,17 +14,17 @@ export default function AccessTitlesError({
   }, [error]);
 
   return (
-    <main style={{ padding: 16, background: "#ffffff", color: "#111111" }}>
+    <main style={{ padding: 16, background: "var(--surface)", color: "var(--foreground)" }}>
       <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Access Titles crashed</h1>
+        <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Access Titles crashed</h1>
 
         <pre
           style={{
             marginTop: 12,
             padding: 14,
             borderRadius: 12,
-            border: "2px solid #e53935",
-            background: "#fff5f5",
+            border: "2px solid var(--danger-border)",
+            background: "var(--danger-bg)",
             whiteSpace: "pre-wrap",
           }}
         >
@@ -39,8 +39,8 @@ export default function AccessTitlesError({
             marginTop: 12,
             padding: "10px 14px",
             borderRadius: 10,
-            border: "2px solid #1976d2",
-            background: "#e3f2fd",
+            border: "2px solid var(--input-border)",
+            background: "var(--surface-2)",
             fontWeight: 900,
             cursor: "pointer",
           }}

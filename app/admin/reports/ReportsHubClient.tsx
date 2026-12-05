@@ -139,8 +139,8 @@ export default function ReportsHubClient({ sections, initialSectionOrder }: Prop
       {orderedSections.map((section) =>
         section.items.length > 0 ? (
           <section key={section.key} style={{ marginTop: 14 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 900, margin: "0 0 8px" }}>{section.title}</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+            <h2 data-report-section-title style={{ fontSize: 18, fontWeight: 900, margin: "0 0 8px" }}>{section.title}</h2>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 12 }}>
               {section.items.map((item, index) => (
                 <div key={item.key} style={{ position: "relative" }}>
                   {customizing ? (
@@ -160,8 +160,8 @@ export default function ReportsHubClient({ sections, initialSectionOrder }: Prop
                       </button>
                     </div>
                   ) : null}
-                  <Link href={item.href} style={cardStyle}>
-                    <h2 style={titleStyle}>{item.title}</h2>
+                  <Link href={item.href} style={cardStyle} data-report-card>
+                    <h3 style={titleStyle}>{item.title}</h3>
                     <p style={descStyle}>{item.description}</p>
                     <div style={{ fontWeight: 900, opacity: 0.9 }}>Open</div>
                   </Link>

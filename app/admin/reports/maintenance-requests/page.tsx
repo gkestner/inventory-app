@@ -254,7 +254,7 @@ export default async function MaintenanceRequestReportsPage({
       <div style={{ maxWidth: 1260, margin: "0 auto", display: "grid", gap: 12 }}>
         <section style={{ border: "1px solid var(--border)", borderRadius: 16, background: "var(--surface)", boxShadow: "var(--shadow)", padding: 18 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <h1 style={{ margin: 0, fontSize: 30, fontWeight: 950 }}>Maintenance Request Reports</h1>
+            <h1 className="sp-route-title" style={{ margin: 0, fontSize: 30, fontWeight: 950 }}>Maintenance Request Reports</h1>
             <Link href="/admin/reports" style={{ textDecoration: "none", fontWeight: 800 }}>
               {"<- Reports Hub"}
             </Link>
@@ -407,7 +407,7 @@ export default async function MaintenanceRequestReportsPage({
           {auditRows.length === 0 ? (
             <div style={{ padding: 12, opacity: 0.8 }}>No maintenance request audit rows yet.</div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div data-report-scroll role="region" aria-label="Maintenance requests table" tabIndex={0} style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
                 <thead>
                   <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>

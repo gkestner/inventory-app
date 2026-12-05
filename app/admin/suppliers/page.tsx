@@ -273,7 +273,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
       <div style={{ display: "grid", gap: 16 }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 950 }}>Suppliers</h1>
+            <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 950 }}>Suppliers</h1>
             <p style={{ margin: "6px 0 0", color: "var(--muted)" }}>
               Supplier profiles, aliases, and parts bought from each supplier.
             </p>

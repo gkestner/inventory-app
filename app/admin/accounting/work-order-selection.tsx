@@ -43,7 +43,7 @@ export default function WorkOrderSelection({ rows }: { rows: AccountingWorkOrder
               <span>{[store, date, status].filter(Boolean).join(" · ")}</span>
             </div>
             <div className={styles.rowActions}>
-              <Link className={styles.button} href={`/admin/work-orders/${encodeURIComponent(id)}`} aria-label={`View ${label} at ${store}`}>
+              <Link className={`${styles.button} ${styles.outlineAccent}`} href={`/admin/work-orders/${encodeURIComponent(id)}`} aria-label={`View ${label} at ${store}`}>
                 View
               </Link>
               <a className={styles.button} href={workOrderPrintHref([id])} aria-label={`Print ${label} at ${store}`}>

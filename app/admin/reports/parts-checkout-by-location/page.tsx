@@ -62,7 +62,7 @@ export default async function PartsCheckoutByLocationPage({
     <main style={{ maxWidth: 1450, margin: "0 auto", padding: 16, display: "grid", gap: 14 }}>
       <section style={{ border, borderRadius: 14, padding: 16, background: "var(--surface)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <h1 style={{ margin: 0, fontSize: 28 }}>Parts Checked Out by Location</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28 }}>Parts Checked Out by Location</h1>
           <Link href="/admin/reports">Reports Hub</Link>
           <Link href={`/api/admin/reports/excel?${exportParams}`}>Export Excel</Link>
           {permissions.allowAll || hasAnyPermission(permissions, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS])
@@ -131,7 +131,7 @@ export default async function PartsCheckoutByLocationPage({
         {report.missingCostTickets.toLocaleString()} checkout {report.missingCostTickets === 1 ? "ticket has" : "tickets have"} no recorded cost and cannot be included in dollar totals.
       </p> : null}
 
-      <section style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
+      <section data-report-scroll role="region" aria-label="Location totals table" tabIndex={0} style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
         <h2 style={{ padding: 14, margin: 0 }}>Totals by location</h2>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><th style={cell}>Location</th><th style={cell}>Parts checked out</th><th style={cell}>Tickets</th><th style={cell}>Total cost</th></tr></thead>
@@ -148,7 +148,7 @@ export default async function PartsCheckoutByLocationPage({
         </table>
       </section>
 
-      <section style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
+      <section data-report-scroll role="region" aria-label="Parts by location table" tabIndex={0} style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
         <h2 style={{ padding: 14, margin: 0 }}>Items by location</h2>
         <p style={{ padding: "0 14px", color: "var(--muted)" }}>Type in the Item box and choose a match to see that item alone.</p>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>

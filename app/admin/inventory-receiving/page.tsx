@@ -104,7 +104,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
       <main style={{ padding: 16 }}>
         <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: "var(--foreground)" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <h1 style={{ fontSize: "clamp(24px, 3.6vw, 30px)", fontWeight: 900, margin: 0 }}>Receiving Queue</h1>
+            <h1 className="sp-route-title" style={{ fontSize: "clamp(24px, 3.6vw, 30px)", fontWeight: 900, margin: 0 }}>Receiving Queue</h1>
             <Link
               href="/admin/items"
               style={{
@@ -150,8 +150,8 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
   const showCompleted = ([] as string[]).concat(sp.showCompleted ?? []).includes("1");
   const error = typeof sp.error === "string" ? sp.error.slice(0, 250) : "";
 
-  const border = "1px solid rgba(128,128,128,0.25)";
-  const surface = "var(--background)";
+  const border = "1px solid var(--border)";
+  const surface = "var(--surface)";
   const fg = "var(--foreground)";
 
   const controlLabel: CSSProperties = { display: "grid", gap: 6, fontSize: 15, opacity: 0.9, fontWeight: 900 };
@@ -161,14 +161,16 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
     padding: "10px 12px",
     borderRadius: 12,
     border,
-    background: surface,
-    color: fg,
+    background: "var(--input-bg)",
+    borderColor: "var(--input-border)",
+    color: "var(--input-fg)",
     minHeight: 48,
     fontSize: 16,
     minWidth: 0,
   };
   const btn: CSSProperties = {
     padding: "10px 14px",
+    boxSizing: "border-box",
     borderRadius: 12,
     border,
     background: surface,
@@ -275,7 +277,12 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
     <main className="receiving-view" style={{ padding: "clamp(8px, 2vw, 16px)" }}>
       <style>{`
         .receiving-view :is(a, button, input, select):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-        @media (max-width: 820px) {
+        .receiving-view { container-type: inline-size; }
+        .receiving-view .receiving-table th { white-space: nowrap !important; overflow-wrap: normal; word-break: normal; }
+        .receiving-view .receiving-table td { overflow-wrap: normal; word-break: normal; font-size: .88rem; }
+        .receiving-view .receiving-table td[data-field="Item"] { overflow-wrap: anywhere; }
+        .receiving-view .receiving-table :is(td[data-field="Receiving"], td[data-field="Total"]) { white-space: nowrap; }
+        @container (max-width: 990px) {
           .receiving-view .receiving-table, .receiving-view .receiving-table tbody { display: block; width: 100%; }
           .receiving-view .receiving-table thead { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
           .receiving-view .receiving-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
@@ -288,7 +295,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
       `}</style>
       <div style={{ padding: "clamp(6px, 2vw, 16px)", maxWidth: 1400, margin: "0 auto", color: fg }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: "clamp(24px, 3.6vw, 30px)", fontWeight: 900, margin: 0 }}>Receiving Queue</h1>
+          <h1 className="sp-route-title" style={{ fontSize: "clamp(24px, 3.6vw, 30px)", fontWeight: 900, margin: 0 }}>Receiving Queue</h1>
 
           <Link
             href="/admin/inventory-orders"
@@ -352,12 +359,12 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
 
           <form action="/admin/inventory-receiving" method="get" style={{ display: "grid", gap: 10 }}>
             <div style={wrapRow}>
-              <label style={{ ...controlLabel, ...flexItem(280, 2) }}>
+              <label style={{ ...controlLabel, ...flexItem(244, 2) }}>
                 Find parts or orders
                 <LiveInventorySearchField name="q" defaultValue={q} resetParams={["arrivedPage", "completedPage"]} placeholder="Part name, SKU, supplier or order ID" style={controlBase} />
               </label>
 
-              <label style={{ ...controlLabel, ...flexItem(280, 1) }}>
+              <label style={{ ...controlLabel, ...flexItem(180, 1) }}>
                 Item
                 <select name="itemId" defaultValue={itemId} style={controlBase}>
                   <option value="">All</option>
@@ -370,12 +377,12 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
                 </select>
               </label>
 
-              <label style={{ ...controlLabel, ...flexItem(240, 1) }}>
+              <label style={{ ...controlLabel, ...flexItem(145, 1) }}>
                 Supplier
                 <input name="supplier" defaultValue={supplier} placeholder="Supplier…" style={controlBase} />
               </label>
 
-              <label style={{ ...controlLabel, ...flexItem(240, 1) }}>
+              <label style={{ ...controlLabel, ...flexItem(145, 1) }}>
                 For Tech
                 <select name="forUserId" defaultValue={forUserId} style={controlBase}>
                   <option value="">All</option>
@@ -387,7 +394,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
                 </select>
               </label>
 
-              <label style={{ ...controlLabel, ...flexItem(240, 1) }}>
+              <label style={{ ...controlLabel, ...flexItem(145, 1) }}>
                 For Store
                 <select name="forStoreId" defaultValue={forStoreId} style={controlBase}>
                   <option value="">All</option>
@@ -412,7 +419,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
 
               <Link
                 href="/admin/inventory-receiving"
-                style={{ ...btn, textDecoration: "none", display: "inline-block", opacity: 0.92 }}
+                style={{ ...btn, textDecoration: "none", display: "inline-flex", alignItems: "center", opacity: 0.92 }}
               >
                 Clear
               </Link>
@@ -438,7 +445,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
 
         {/* TABLE */}
         <div style={{ marginTop: 14, overflowX: "auto", border, borderRadius: 14, background: surface }}>
-          <table className="receiving-table" role="table" aria-label="Receiving orders" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table className="receiving-table" role="table" aria-label="Receiving orders" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "auto" }}>
             <thead role="rowgroup">
               <tr role="row">
                 {["Ordered", "Phase", "Item", "Qty", "Supplier", "Total", "For Tech", "For Store", "Arrived", "Added", "Receiving"].map(
@@ -478,22 +485,22 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
 
                 return (
                   <tr key={o.id} role="row" style={{ borderBottom: border, ...rowPhaseStyle(o.status as Phase) }}>
-                    <td role="cell" data-field="Ordered" style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.orderedAt)}</td>
-                    <td role="cell" data-field="Phase" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 900 }}>{phaseLabel(o.status as Phase)}</td>
-                    <td role="cell" data-field="Item" style={{ padding: 10, minWidth: 320 }}>
+                    <td role="cell" data-field="Ordered" style={{ padding: 10, whiteSpace: "normal" }}>{fmtLocal(o.orderedAt)}</td>
+                    <td role="cell" data-field="Phase" style={{ padding: 10, whiteSpace: "normal", fontWeight: 900 }}>{phaseLabel(o.status as Phase)}</td>
+                    <td role="cell" data-field="Item" style={{ padding: 10, minWidth: 150 }}>
                       <div style={{ fontWeight: 900 }}>{itemLabel}</div>
                       <div style={{ fontSize: 12, opacity: 0.75 }}>id: {o.id}</div>
                     </td>
                     <td role="cell" data-field="Quantity" style={{ padding: 10, whiteSpace: "nowrap" }}>{o.quantity}</td>
-                    <td role="cell" data-field="Supplier" style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td role="cell" data-field="Supplier" style={{ padding: 10, whiteSpace: "normal" }}>
                       {o.supplierName ?? "—"}
                       {o.supplierPartNumber ? <div style={{ fontSize: 12, opacity: 0.75 }}>Part #: {o.supplierPartNumber}</div> : null}
                     </td>
                     <td role="cell" data-field="Total" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 900 }}>{money(totalCost)}</td>
-                    <td role="cell" data-field="For Tech" style={{ padding: 10, whiteSpace: "nowrap" }}>{o.forUser?.name ?? "—"}</td>
-                    <td role="cell" data-field="For Store" style={{ padding: 10, whiteSpace: "nowrap" }}>{o.forStore?.name ?? "—"}</td>
-                    <td role="cell" data-field="Arrived" style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.arrivedAt)}</td>
-                    <td role="cell" data-field="Added" style={{ padding: 10, whiteSpace: "nowrap" }}>{fmtLocal(o.addedToInventoryAt)}</td>
+                    <td role="cell" data-field="For Tech" style={{ padding: 10, whiteSpace: "normal" }}>{o.forUser?.name ?? "—"}</td>
+                    <td role="cell" data-field="For Store" style={{ padding: 10, whiteSpace: "normal" }}>{o.forStore?.name ?? "—"}</td>
+                    <td role="cell" data-field="Arrived" style={{ padding: 10, whiteSpace: "normal" }}>{fmtLocal(o.arrivedAt)}</td>
+                    <td role="cell" data-field="Added" style={{ padding: 10, whiteSpace: "normal" }}>{fmtLocal(o.addedToInventoryAt)}</td>
 
                     <td role="cell" data-field="Receiving" style={{ padding: 10, verticalAlign: "top" }}>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -504,7 +511,7 @@ export default async function AdminInventoryReceivingPage({ searchParams }: { se
 
                         <Link
                           href={`/admin/inventory-orders?q=${encodeURIComponent(o.id)}`}
-                          style={{ ...btn, textDecoration: "none", display: "inline-block", opacity: 0.92 }}
+                          style={{ ...btn, textDecoration: "none", display: "inline-flex", alignItems: "center", opacity: 0.92 }}
                         >
                           View in History →
                         </Link>

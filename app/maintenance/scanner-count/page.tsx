@@ -189,14 +189,13 @@ export default async function ScannerCountPage() {
             border: "1px solid var(--border)",
             borderRadius: 18,
             padding: 18,
-            background:
-              "linear-gradient(155deg, color-mix(in srgb, var(--brand) 10%, var(--surface)) 0%, var(--surface) 66%)",
+            background: "var(--surface)",
             boxShadow: "var(--shadow)",
           }}
         >
           <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
             <div style={{ display: "grid", gap: 8 }}>
-              <h1 style={{ margin: 0, fontSize: 30, fontWeight: 950 }}>Scanner Count</h1>
+              <h1 className="sp-route-title">Scanner Count</h1>
               <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5, maxWidth: 760 }}>
                 Scan a label, review the current stock, update the part name or room location inline, and save without leaving the screen.
               </p>

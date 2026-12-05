@@ -1,13 +1,14 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React server component loader for isolated browser fixtures. */
 require("tsx/cjs");
 const assert = require("node:assert/strict");
-const { existsSync } = require("node:fs");
+const { existsSync, readFileSync } = require("node:fs");
 const Module = require("node:module");
 const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { chromium } = require("playwright-core");
 const { Permission } = require("@prisma/client");
 
+const themeCss = readFileSync("app/globals.css", "utf8").replace(/^@import[^;]+;\s*/, "");
 const technician = "technician-test";
 const store = { id: "current-store", name: "Current Store", active: true, receiptEnabled: true };
 const fixtureDate = new Date("2026-12-01T14:00:00.000Z");
@@ -20,7 +21,7 @@ const workOrder = {
 const item = { id: "part-fixture", sku: "PART-12345", partNumber: "PART-123-REPLACEMENT", labelNumber: 777, name: "Long Replacement Part Name", onHandQty: 8 };
 const permissions = new Set([
   Permission.VIEW_WORK_ORDERS, Permission.CREATE_WORK_ORDERS, Permission.UPDATE_OWN_WORK_ORDERS,
-  Permission.SUBMIT_OWN_WORK_ORDERS, Permission.VIEW_CHECKOUT, Permission.CREATE_CHECKOUT,
+  Permission.SUBMIT_OWN_WORK_ORDERS, Permission.VIEW_CHECKOUT, Permission.CREATE_CHECKOUT, Permission.VIEW_LIVE_ORDERS,
 ]);
 let activeOrder = false;
 
@@ -36,12 +37,17 @@ function getPages() {
     ] },
     location: { findMany: async () => [store] },
     partsCheckoutTicket: { findMany: async () => [] },
+    inventoryOrder: { findMany: async () => ["ORDERED", "ARRIVED", "ADDED_TO_INVENTORY", "CANCELLED"].map((status, idx) => ({
+      id: `fixture-order-${idx}`, status, orderedAt: fixtureDate, addedToInventoryAt: null, cancelledAt: null,
+      cancelReason: "Sample reason", quantity: idx + 1, item: { sku: `SAMPLE-${idx}`, name: `Sample part ${idx + 1}` },
+    })) },
   };
   const mock = {
     "next-auth": { getServerSession: async () => ({ user: { email: "tech@example.test", id: technician } }) },
     "next/navigation": { useRouter: () => ({ replace() {} }), usePathname: () => "/maintenance/inventory" },
     "next/link": ({ href, children, "aria-label": ariaLabel }) => createElement("a", { href, "aria-label": ariaLabel }, children),
     "@/app/lib/auth": { authOptions: {} },
+    "@/app/lib/app-config": { loadAppConfig: async () => ({ config: { liveOrdersAddedRetentionDays: 3 } }) },
     "@/app/lib/prisma": { prisma: db },
     "@/app/lib/permissions": {
       loadUserPermissions: async () => ({ allowAll: false, permissions }),
@@ -73,6 +79,7 @@ function getPages() {
       "/maintenance/work-orders": require("../app/maintenance/work-orders/page.tsx").default,
       "/maintenance/checkout": require("../app/maintenance/checkout/page.tsx").default,
       "/maintenance/inventory": require("../app/maintenance/inventory/page.tsx").default,
+      "/employee/live-orders": require("../app/employee/live-orders/page.tsx").default,
     };
   } finally {
     Module._load = original;
@@ -99,9 +106,9 @@ async function run() {
         const view = await pages[url.pathname]({ searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) });
         return await route.fulfill({
           contentType: "text/html",
-          body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">'
-            + '<style>body{margin:0;font-family:sans-serif}:root{--foreground:#14151a;--muted:#454953;--background:white;--border:#b6becb;--brand:#2359a9;--surface:#f7f8fb;--surface-2:#e5edfb}</style>'
-            + renderToStaticMarkup(view),
+          body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            + '<style>body{margin:0;font-family:system-ui,sans-serif}' + themeCss + '</style></head><body><div class="app-content-shell">'
+            + renderToStaticMarkup(view) + '</div></body></html>',
         });
       } catch (error) {
         fixtureError = error;
@@ -138,6 +145,12 @@ async function run() {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
       await visit("/maintenance/checkout");
+      assert.equal(await page.locator(".parts-station-heading.sp-module-title h1").innerText(), "Parts Checkout");
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), theme);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
       assert.equal(await page.locator('form[action="/api/maintenance/checkout"]').count(), 1);
       assert.equal(await page.locator('input[name="itemId"]').getAttribute("data-fixture-label-number"), "777");
       await page.getByText("Return a part to inventory", { exact: true }).click();
@@ -149,7 +162,20 @@ async function run() {
       assert.match(await page.locator("section").innerText(), /1 part on this page for replacement/i);
       assert.match(await page.getByRole("listitem").innerText(), /8 on hand/);
       assert(!await page.locator('form[method="post"]').count());
-      console.log("PASS maintenance hub, inventory, work orders and checkout at " + width + "px");
+      if (width > 320) {
+        await visit("/employee/live-orders");
+        assert(await page.getByRole("heading", { name: "Live Orders" }).isVisible());
+        assert(await page.getByRole("button", { name: "Fullscreen Board" }).isVisible());
+        assert.equal(await page.getByRole("button", { name: "Notify me", exact: true }).count(), 2);
+        await page.evaluate(() => { document.documentElement.dataset.liveOrdersFullscreen = "true"; });
+        assert.equal(await page.getByRole("heading", { name: "Live Orders" }).isVisible(), false);
+        assert.equal(await page.getByRole("button", { name: "Notify me", exact: true }).count(), 0);
+        for (const phase of ["ORDERED", "ARRIVED", "ADDED TO INVENTORY", "CANCELLED"]) {
+          assert.equal(await page.getByRole("cell", { name: phase, exact: true }).count(), 1);
+        }
+        assert.equal(await page.locator(".live-orders-board").evaluate((board) => getComputedStyle(board).overflowY), "auto");
+      }
+      console.log("PASS maintenance hub, inventory, work orders, checkout and applicable Live Orders display checks at " + width + "px");
     }
   } finally {
     await browser.close();

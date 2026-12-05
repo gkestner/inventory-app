@@ -47,7 +47,7 @@ export default async function LocationCheckoutDetailsPage({
     <main style={{ maxWidth: 1450, margin: "0 auto", padding: 16, display: "grid", gap: 14 }}>
       <section style={{ border, borderRadius: 14, background: "var(--surface)", padding: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <h1 style={{ margin: 0, fontSize: 28 }}>{locationName}: Parts Checkout Details</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28 }}>{locationName}: Parts Checkout Details</h1>
           <Link href={backHref}>← All locations</Link>
         </div>
         <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -82,7 +82,7 @@ export default async function LocationCheckoutDetailsPage({
       ) : null}
 
       {report.days.map((day) => (
-        <section key={day.date} style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
+        <section data-report-scroll role="region" aria-label="Parts checked out for this day" tabIndex={0} key={day.date} style={{ border, borderRadius: 14, background: "var(--surface)", overflowX: "auto" }}>
           <h2 style={{ padding: 14, margin: 0, fontSize: 20 }}>{day.date}</h2>
           <table style={{ width: "100%", minWidth: 940, borderCollapse: "collapse" }}>
             <thead><tr>

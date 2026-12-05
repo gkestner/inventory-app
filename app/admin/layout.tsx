@@ -318,7 +318,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <section className="admin-layout-main" style={main}>
         {/* ✅ Visible on every admin page */}
         <div className="admin-layout-topbar" style={topBar}>
-          <strong className="admin-workspace-label">Office workspace</strong>
+          <strong className="admin-workspace-label">
+            <span className="admin-dashboard-brand">Success Plus</span>
+            <span className="admin-subpage-brand">Office workspace</span>
+          </strong>
           <div className="site-nav-actions">
             <Link href="/admin#all-tools" className="site-link" prefetch={false}>All Tools</Link>
             <Link href="/settings" className="site-link">Settings</Link>

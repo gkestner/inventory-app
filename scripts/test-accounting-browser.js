@@ -12,18 +12,18 @@ const { Permission } = require("@prisma/client");
 
 const site = "https://accounting-fixture.local";
 const css = fs.readFileSync("app/globals.css", "utf8").replace('@import "tailwindcss";', "")
-  + fs.readFileSync("app/admin/accounting/accounting.module.css", "utf8");
+  + fs.readFileSync("app/admin/accounting/accounting.module.css", "utf8").replace(/:global\((html(?:[^()]|:not\([^()]*\))*)\)/g, "$1");
 const date = new Date("2026-10-14T14:00:00Z");
 const lastBatchId = "invoice-fixture-1";
 const work = [
-  { id: "wo-fixture-1", workOrderNumber: "WO-101", locationId: "one", location: { name: "Fixture Store One" } },
-  { id: "wo-fixture-2", workOrderNumber: "WO-102", locationId: "one", location: { name: "Fixture Store One" } },
-  { id: "wo-fixture-3", workOrderNumber: "WO-103", locationId: "two", location: { name: "Fixture Store Two" } },
+  { id: "wo-fixture-1", workOrderNumber: "WO-101", locationId: "one", location: { name: "Sample Store A" } },
+  { id: "wo-fixture-2", workOrderNumber: "WO-102", locationId: "one", location: { name: "Sample Store A" } },
+  { id: "wo-fixture-3", workOrderNumber: "WO-103", locationId: "two", location: { name: "Sample Store B" } },
 ].map((row) => ({ ...row, createdAt: date, status: "SUBMITTED", equipmentAreas: [], notes: "Fixture repair", startTime: null, endTime: null, startingMileage: null, endingMileage: null }));
 const invoice = {
   id: lastBatchId,
   storeId: "one",
-  storeName: "Fixture Store One",
+  storeName: "Sample Store A",
   storeNumber: "01",
   vendor: "AMERICAN_PLUS",
   vendorNumber: "A123",
@@ -55,7 +55,7 @@ const loaded = () => {
     "@/app/lib/auth": { authOptions: {} },
     "@/app/lib/permissions": { loadUserPermissions: getPerms, hasAnyPermission: (p, choices) => choices.some((choice) => p.permissions.has(choice)) },
     "@/app/lib/prisma": { prisma: {
-      location: { findMany: async () => [{ id: "one", name: "Fixture Store One", active: true }, { id: "two", name: "Fixture Store Two", active: false }] },
+      location: { findMany: async () => [{ id: "one", name: "Sample Store A", active: true }, { id: "two", name: "Sample Store B", active: false }] },
       workOrder: { findMany: async ({ where }) => {
         queryReads++;
         workReads.push(where);
@@ -77,7 +77,7 @@ const loaded = () => {
       partsCheckoutTicket: {
         groupBy: async ({ where }) => {
           invoiceReads.push(where);
-          return [{ storeId: "one", storeName: "Fixture Store One", _count: { _all: 2 } }];
+          return [{ storeId: "one", storeName: "Sample Store A", _count: { _all: 2 } }];
         },
         count: async () => 0,
         findFirst: async () => null,
@@ -109,11 +109,15 @@ async function main() {
   const { AccountingPage, InvoicePage, Print, WorkSelection } = loaded();
   const bundle = await build({
     stdin: { contents: `
-      import React from "react";
+      import React, { useEffect } from "react";
       import { hydrateRoot } from "react-dom/client";
       import WorkOrderSelection from "./app/admin/accounting/work-order-selection";
       const host = document.getElementById("accounting-work-order-results");
-      if (host) hydrateRoot(host, <WorkOrderSelection {...JSON.parse(document.getElementById("fixture-props").textContent)} />);
+      function HydratedSelection(props) {
+        useEffect(() => { host.dataset.fixtureHydrated = "true"; }, []);
+        return <WorkOrderSelection {...props} />;
+      }
+      if (host) hydrateRoot(host, <HydratedSelection {...JSON.parse(document.getElementById("fixture-props").textContent)} />);
     `, loader: "tsx", resolveDir: process.cwd() },
     jsx: "automatic", bundle: true, write: false, platform: "browser",
     plugins: [{ name: "fixture-imports", setup(bundler) {
@@ -188,6 +192,11 @@ async function main() {
           const panel = getComputedStyle(document.querySelector(".panel"));
           const primary = getComputedStyle(document.querySelector(".primary"));
           const queue = getComputedStyle(document.querySelector(".queue p"));
+          const queueSurface = getComputedStyle(document.querySelector(".queue")).backgroundColor;
+          const outlineAction = getComputedStyle(document.querySelector(".invoiceActions > .outlineAccent"));
+          const panelHeading = getComputedStyle(document.querySelector(".panel h2"));
+          const workPanel = document.querySelector('[aria-labelledby="accounting-work-orders"]').getBoundingClientRect();
+          const invoicePanel = document.querySelector('[aria-labelledby="accounting-invoices"]').getBoundingClientRect();
           const panelLuminance = (color) => {
             const channels = color.match(/\d+/g).slice(0, 3).map((n) => Number(n) / 255);
             return channels.map((v) => v <= 0.04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
@@ -202,15 +211,24 @@ async function main() {
             scheme: getComputedStyle(document.documentElement).colorScheme,
             surfaceLightness: panelLuminance(panel.backgroundColor),
             mainContrast: contrast(panel.color, panel.backgroundColor),
-            secondaryContrast: contrast(queue.color, panel.backgroundColor),
+            secondaryContrast: contrast(queue.color, queueSurface),
+            outlineContrast: contrast(outlineAction.color, outlineAction.backgroundColor),
+            headingContrast: contrast(panelHeading.color, panel.backgroundColor),
+            panelsBalanced: Math.abs(workPanel.top - invoicePanel.top) < 1 && Math.abs(workPanel.height - invoicePanel.height) < 1,
             buttonContrast: contrast(primary.color, primary.backgroundColor),
             noOverflow: document.documentElement.scrollWidth <= innerWidth,
           };
         }, theme);
         assert.equal(palette.scheme, theme);
-        assert(palette.mainContrast >= 4.5 && palette.secondaryContrast >= 4.5 && palette.buttonContrast >= 4.5,
+        assert(palette.mainContrast >= 4.5 && palette.secondaryContrast >= 4.5 && palette.buttonContrast >= 4.5
+          && palette.outlineContrast >= 4.5 && palette.headingContrast >= 4.5,
           JSON.stringify({ theme, palette }));
         assert(palette.noOverflow);
+        if (width === 1280) assert(palette.panelsBalanced);
+        if (width === 1280 && process.env.SCREEN_PREVIEW_DIR) {
+          await page.addStyleTag({ content: "body{margin:0;padding:18px;background:var(--background);color:var(--foreground);font-family:system-ui,sans-serif} .screen{max-width:1040px;margin:0 auto}" });
+          await page.screenshot({ path: process.env.SCREEN_PREVIEW_DIR + "/Success_Plus_Streamlined_Accounting_" + theme + ".png", clip: { x: 100, y: 0, width: 1080, height: 780 } });
+        }
         palettes.push(palette);
       }
       assert(palettes[0].surfaceLightness > palettes[1].surfaceLightness);
@@ -222,6 +240,7 @@ async function main() {
       assert.equal(new URL(page.url()).searchParams.get("q"), "WO-10");
       assert.equal(await page.getByRole("link", { name: /View WO-103/ }).count(), 0);
       assert.equal(await page.getByRole("link", { name: /View WO-101/ }).getAttribute("href"), "/admin/work-orders/wo-fixture-1");
+      await page.locator('#accounting-work-order-results[data-fixture-hydrated="true"]').waitFor();
       await page.getByRole("checkbox", { name: /Select WO-101/ }).check();
       await page.getByRole("checkbox", { name: /Select WO-102/ }).check();
       await page.getByRole("link", { name: "Print Selected", exact: true }).click();
@@ -237,7 +256,7 @@ async function main() {
       await page.getByRole("link", { name: "View Pending by Store and Vendor" }).click();
       assert.equal(new URL(page.url()).hash, "#invoice-pending");
       assert.equal(new URL(page.url()).searchParams.get("locationId"), null);
-      assert.match(await page.locator("#invoice-pending").textContent(), /Fixture Store One/);
+      assert.match(await page.locator("#invoice-pending").textContent(), /Sample Store A/);
       assert.match(await page.locator("#invoice-pending").textContent(), /Pending manual invoices/);
       assert(invoiceReads.some((where) => where.vendorSnapshot === "AMERICAN_PLUS" && where.createdAt?.gte));
       await page.goBack();
@@ -253,7 +272,7 @@ async function main() {
       await page.goBack();
       await page.getByRole("link", { name: "Recent Invoices, Print & Export", exact: true }).click();
       assert.equal(new URL(page.url()).hash, "#invoice-history");
-      assert.match(await page.locator("#invoice-history").textContent(), /Fixture Store One/);
+      assert.match(await page.locator("#invoice-history").textContent(), /Sample Store A/);
       await page.goto(site + "/admin/accounting?from=2026-11-01&to=2026-10-01");
       assert(await page.getByRole("alert").isVisible());
       assert.equal(await page.getByRole("link", { name: "Generate Invoices", exact: true }).count(), 0);

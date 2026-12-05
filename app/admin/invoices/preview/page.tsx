@@ -277,7 +277,7 @@ export default async function InvoicePreviewPage({
       <div style={{ padding: 16, maxWidth: 1200, margin: "0 auto", color: fg }}>
         {/* Header */}
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 16 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 900, margin: 0 }}>Invoice Preview (not yet generated)</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 24, fontWeight: 900, margin: 0 }}>Invoice Preview (not yet generated)</h1>
           <Link href={backHref} style={btn}>
             ← Back to Invoices
           </Link>

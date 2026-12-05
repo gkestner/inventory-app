@@ -367,7 +367,7 @@ export default async function MaintenanceWorkOrderDetailPage({
     : [];
 
   // Theme-variable styling (no hardcoded colors; just sizing/layout)
-  const border = "1px solid rgba(128,128,128,0.25)";
+  const border = "1px solid var(--border)";
   const surface = "var(--background)";
   const fg = "var(--foreground)";
   const soft = "rgba(255,255,255,0.03)";
@@ -665,7 +665,7 @@ export default async function MaintenanceWorkOrderDetailPage({
           <Link href="/maintenance/work-orders" style={{ ...btn, textDecoration: "none", display: "inline-block" }}>
             ← Back
           </Link>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Work Order</h1>
+          <h1 className="sp-route-title">Work Order</h1>
           <div style={{ fontSize: 14, opacity: 0.8 }}>id: {workOrder.id}</div>
           {workOrder.workOrderNumber ? <div style={{ fontSize: 14, opacity: 0.8 }}>WO#: {workOrder.workOrderNumber}</div> : null}
         </div>

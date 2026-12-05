@@ -658,7 +658,7 @@ export default async function MaintenanceReceiptPage({
     redirect(`/maintenance/receipts${currentFilterQuery ? `?${currentFilterQuery}` : ""}`);
   }
 
-  const border = "1px solid rgba(128,128,128,0.25)";
+  const border = "1px solid var(--border)";
 
   const card: CSSProperties = {
     border,
@@ -698,9 +698,9 @@ export default async function MaintenanceReceiptPage({
   };
 
   return (
-    <main style={{ padding: 24, maxWidth: 1200, margin: "0 auto", display: "grid", gap: 14 }}>
+    <main style={{ padding: "clamp(12px, 2.5vw, 24px)", maxWidth: 1200, margin: "0 auto", display: "grid", gap: 14 }}>
       <section style={card}>
-        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Receipt Data Entry</h1>
+        <h1 className="sp-route-title">Receipt Data Entry</h1>
         <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
           Log receipts with date, store location, assigned user, amount, user areas, and optional notes.
         </p>

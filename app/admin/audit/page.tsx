@@ -70,7 +70,7 @@ export default async function AuditPage({ searchParams }: { searchParams?: Promi
   return (
     <main style={{ padding: 16 }}>
       <div style={{ maxWidth: 1300, margin: "0 auto", display: "grid", gap: 12 }}>
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Audit Trail</h1>
+        <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Audit Trail</h1>
 
         <form method="get" style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12, background: "var(--surface)", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input name="module" placeholder="module" defaultValue={moduleFilter} style={{ minWidth: 180 }} />

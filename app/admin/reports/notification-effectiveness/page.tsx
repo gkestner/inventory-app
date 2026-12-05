@@ -109,7 +109,7 @@ export default async function NotificationEffectivenessReportPage({
       <div style={{ maxWidth: 1300, margin: "0 auto", display: "grid", gap: 12 }}>
         <section style={{ border, borderRadius: 14, background: "var(--surface)", padding: 16 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Notification Effectiveness</h1>
+            <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Notification Effectiveness</h1>
             <Link href="/admin/reports" style={{ textDecoration: "none", fontWeight: 800 }}>
               Back to Reports
             </Link>
@@ -143,7 +143,7 @@ export default async function NotificationEffectivenessReportPage({
           </article>
         </section>
 
-        <section style={{ border, borderRadius: 14, background: "var(--surface)", overflow: "auto" }}>
+        <section data-report-scroll role="region" aria-label="Notifications by type table" tabIndex={0} style={{ border, borderRadius: 14, background: "var(--surface)", overflow: "auto" }}>
           <h2 style={{ margin: 0, padding: 12, borderBottom: border, fontSize: 18, fontWeight: 900 }}>By Notification Type</h2>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
@@ -170,7 +170,7 @@ export default async function NotificationEffectivenessReportPage({
           </table>
         </section>
 
-        <section style={{ border, borderRadius: 14, background: "var(--surface)", overflow: "auto" }}>
+        <section data-report-scroll role="region" aria-label="Unread notifications by user table" tabIndex={0} style={{ border, borderRadius: 14, background: "var(--surface)", overflow: "auto" }}>
           <h2 style={{ margin: 0, padding: 12, borderBottom: border, fontSize: 18, fontWeight: 900 }}>Users With Most Unread</h2>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>

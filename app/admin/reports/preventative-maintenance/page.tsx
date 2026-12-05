@@ -183,7 +183,7 @@ export default async function PreventativeMaintenanceReportPage({
             "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 70%)",
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>PM Audit & Reports</h1>
+        <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>PM Audit & Reports</h1>
         <p style={{ margin: "8px 0 0", color: "var(--muted)" }}>
           Audit trail for PM updates with date/time, technician/admin actor, and changed columns.
         </p>
@@ -244,7 +244,7 @@ export default async function PreventativeMaintenanceReportPage({
       <section style={card}>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>Audit Events</h2>
 
-        <div style={{ overflowX: "auto", marginTop: 10 }}>
+        <div data-report-scroll role="region" aria-label="Preventative maintenance report table" tabIndex={0} style={{ overflowX: "auto", marginTop: 10 }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
               <tr>

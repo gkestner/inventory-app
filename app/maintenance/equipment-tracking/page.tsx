@@ -190,7 +190,7 @@ export default async function MaintenanceEquipmentTrackingPage() {
     padding: "8px 12px",
     borderRadius: 10,
     border: "1px solid var(--border)",
-    background: "linear-gradient(90deg, color-mix(in srgb, var(--brand) 24%, var(--surface-2)) 0%, var(--surface-2) 100%)",
+    background: "var(--surface-2)",
     display: "inline-block",
   };
 
@@ -198,7 +198,7 @@ export default async function MaintenanceEquipmentTrackingPage() {
     textAlign: "left",
     padding: "10px 8px",
     borderBottom: "1px solid var(--border)",
-    background: "color-mix(in srgb, var(--brand) 18%, var(--surface-2))",
+    background: "var(--surface-2)",
     fontWeight: 950,
   };
 
@@ -212,11 +212,10 @@ export default async function MaintenanceEquipmentTrackingPage() {
       <section
         style={{
           ...card,
-          background:
-            "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 70%)",
+          background: "var(--surface)",
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Equipment Tracking</h1>
+        <h1 className="sp-route-title">Equipment Tracking</h1>
         <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>
           Track major equipment details by location. Layout and fields follow your current equipment sheet style.
         </p>

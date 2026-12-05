@@ -522,7 +522,7 @@ export default async function NeedsOrderingReportPage({
     <main style={{ padding: 16 }}>
       <div style={{ padding: 16, maxWidth: 1300, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Needs Ordering</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Needs Ordering</h1>
 
           <Link
             href="/admin/reports"
@@ -852,7 +852,7 @@ export default async function NeedsOrderingReportPage({
                       <span>{group.supplier} ({group.items.length})</span>
                       <span style={{ whiteSpace: "nowrap" }}>Subtotal: {money(group.subtotal)}</span>
                     </summary>
-                    <div style={{ overflowX: "auto" }}>
+                    <div data-report-scroll role="region" aria-label="Supplier order items table" tabIndex={0} style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                         <thead>
                           <tr>
@@ -1038,7 +1038,7 @@ export default async function NeedsOrderingReportPage({
             )}
           </section>
         ) : (
-          <div style={{ marginTop: 12, border: "1px solid rgba(128,128,128,0.25)", borderRadius: 10, overflow: "hidden" }}>
+          <div data-report-scroll role="region" aria-label="Items needing order table" tabIndex={0} style={{ marginTop: 12, border: "1px solid rgba(128,128,128,0.25)", borderRadius: 10, overflow: "hidden" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
             <thead>
               <tr>

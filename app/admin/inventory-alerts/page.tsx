@@ -332,7 +332,7 @@ export default async function InventoryAlertsPage({ searchParams }: { searchPara
 
   return (
     <div style={{ padding: 16, width: "100%", maxWidth: "100%", minWidth: 0 }}>
-      <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>Inventory Alerts</h1>
+      <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>Inventory Alerts</h1>
 
       {errMsg ? (
         <div style={{ padding: 10, marginBottom: 10, border: "1px solid rgba(255,0,0,0.35)", borderRadius: 8 }}>

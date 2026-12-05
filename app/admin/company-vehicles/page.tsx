@@ -479,7 +479,7 @@ export default async function AdminCompanyVehiclesPage() {
             "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 70%)",
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Company Vehicles</h1>
+        <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Company Vehicles</h1>
         <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>
           Manage vehicles, create maintenance reminders by mileage or time, and keep a full service log with audit trail.
         </p>

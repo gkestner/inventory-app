@@ -67,7 +67,7 @@ export default async function AdminRolesPage({ searchParams }: { searchParams: P
         <div style={{ padding: 16, maxWidth: 1200, margin: "0 auto", color: "var(--foreground)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <div>
-              <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Roles</h1>
+              <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Roles</h1>
               <div style={{ opacity: 0.8, marginTop: 6 }}>
                 Create and manage dynamic roles. Next: edit role permissions &amp; title grants.
               </div>
@@ -190,7 +190,7 @@ export default async function AdminRolesPage({ searchParams }: { searchParams: P
       <div style={{ padding: 16, maxWidth: 1200, margin: "0 auto", color: fg }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Roles</h1>
+            <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>Roles</h1>
             <div style={{ opacity: 0.8, marginTop: 6 }}>
               Create and manage dynamic roles. Next: edit role permissions &amp; title grants.
             </div>

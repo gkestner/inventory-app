@@ -89,7 +89,7 @@ async function main() {
   assert(executablePath, "Set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH");
   const browser = await chromium.launch({ executablePath, headless: true });
   try {
-    for (const width of [320, 768, 1280]) {
+    for (const [width, theme] of [320, 768, 1280].flatMap((width) => [[width, "light"], [width, "dark"]])) {
       const ctx = await browser.newContext({ viewport: { width, height: 900 } });
       try {
         const page = await ctx.newPage();
@@ -103,7 +103,7 @@ async function main() {
             const body = await pages[url.pathname]({ searchParams: Promise.resolve({}) });
             return r.fulfill({
               contentType: "text/html",
-              body: '<!DOCTYPE html><meta name="viewport" content="width=device-width"><style>' + css + '</style>' + renderToStaticMarkup(body),
+              body: '<!DOCTYPE html><html lang="en" data-theme="' + theme + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' + css + 'body{margin:0;font-family:system-ui,sans-serif}</style><div id="app-main-content">' + renderToStaticMarkup(body) + '</div></html>',
             });
           } catch (error) {
             failed = error;
@@ -125,6 +125,14 @@ async function main() {
         assert.equal(await page.getByRole("button", { name: "Add to Inventory" }).count(), 1);
         assert((await page.getByRole("button", { name: "Add to Inventory" }).boundingBox()).height >= 48);
         assert(await page.getByText("Fixture Supply", { exact: true }).isVisible());
+        const receivingTitle = page.getByRole("heading", { name: "Receiving Queue" });
+        assert.equal(await receivingTitle.evaluate((e) => getComputedStyle(e).borderInlineStartWidth), "3px");
+        if (width === 1280 && process.env.SCREEN_PREVIEW_DIR) {
+          await page.screenshot({ path: process.env.SCREEN_PREVIEW_DIR + "/Success_Plus_Receiving_" + theme + ".png" });
+        }
+        await page.emulateMedia({ media: "print" });
+        assert.equal(await receivingTitle.evaluate((e) => getComputedStyle(e).borderInlineStartWidth), "0px");
+        await page.emulateMedia({ media: "screen" });
         edit = false;
         await page.reload();
         await noPageOverflow();
@@ -142,7 +150,7 @@ async function main() {
         await noPageOverflow();
         await page.getByRole("heading", { name: "Account Settings" }).waitFor();
         assert((await page.getByRole("link", { name: "Back to home" }).boundingBox()).height >= 48);
-        console.log("PASS office dashboard, receiving, items, order history and settings at " + width + "px");
+        console.log("PASS office dashboard, receiving, items, order history and settings at " + width + "px (" + theme + ")");
       } finally {
         await ctx.close();
       }

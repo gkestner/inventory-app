@@ -296,8 +296,8 @@ export default async function MaintenanceTravelLogPage({
   };
 
   return (
-    <main style={{ padding: 24, maxWidth: 1200, margin: "0 auto" }}>
-      <h1 style={{ fontSize: 24, fontWeight: 900, marginBottom: 10 }}>Travel Log</h1>
+    <main style={{ padding: "clamp(12px, 2.5vw, 24px)", maxWidth: 1200, margin: "0 auto" }}>
+      <h1 className="sp-route-title" style={{ margin: "0 0 10px" }}>Travel Log</h1>
 
       <div style={{ ...card, marginBottom: 12 }}>
         <form method="get" style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>

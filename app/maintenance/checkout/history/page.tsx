@@ -220,7 +220,7 @@ export default async function MaintenanceCheckoutHistoryPage({
     },
   });
 
-  const border = "1px solid rgba(128,128,128,0.25)";
+  const border = "1px solid var(--border)";
   const card: CSSProperties = {
     border,
     borderRadius: 10,
@@ -229,7 +229,7 @@ export default async function MaintenanceCheckoutHistoryPage({
   };
 
   return (
-    <main style={{ padding: 24 }}>
+    <main style={{ padding: "clamp(12px, 2.5vw, 24px)" }}>
       <div style={{ maxWidth: 1380, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Link
@@ -247,7 +247,7 @@ export default async function MaintenanceCheckoutHistoryPage({
           >
             ← Checkout
           </Link>
-          <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>Checkout History</h1>
+          <h1 className="sp-route-title">Checkout History</h1>
         </div>
 
         <div style={{ opacity: 0.8, marginTop: 8 }}>

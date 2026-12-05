@@ -102,7 +102,7 @@ export default async function DashboardPage() {
           marginBottom: 14,
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Dashboard</h1>
+        <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Dashboard</h1>
         <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>
           Welcome{session.user?.name ? `, ${session.user.name}` : ""}. Choose a workspace below.
         </p>

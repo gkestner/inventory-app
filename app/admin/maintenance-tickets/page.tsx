@@ -684,7 +684,7 @@ export default async function MaintenanceTicketsPage({ searchParams }: { searchP
 
   return (
     <div style={{ padding: 16 }}>
-      <h1 style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>Maintenance Tickets (Parts Checkout)</h1>
+      <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>Maintenance Tickets (Parts Checkout)</h1>
       {okEdit ? (
         <div
           style={{

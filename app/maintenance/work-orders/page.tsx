@@ -818,17 +818,41 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
   return (
     <main className="maintenance-work-page">
       <style>{`
-        .tech-job-nav { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
-        .tech-job-nav a, .tech-store-switch > summary { min-height:46px; display:inline-flex; align-items:center; border:1px solid var(--border); background:var(--surface); color:var(--foreground); padding:8px 14px; border-radius:12px; box-sizing:border-box; font-weight:750; text-decoration:none; }
-        .tech-store-switch > summary {cursor:pointer;}
-        .tech-current-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 185px),1fr)); gap:10px; }
-        .tech-current-summary > div { padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); }
-        .tech-step-title { font-size:clamp(21px, 4vw, 27px); line-height:1.15; margin:0; font-weight:900; }
-        .tech-step-description { margin:0; line-height:1.45; color:var(--muted); }
-        .tech-job-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
-        .tech-job-list > li { padding:10px 12px; border:1px solid var(--border); border-radius:10px; overflow-wrap:anywhere; }
-        .tech-primary-button { min-height:52px !important; }
-        .maintenance-work-page .maintenance-work-shell { padding: clamp(10px, 2.5vw, 22px) !important; }
+        .tech-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px 18px; flex-wrap: wrap; padding: 12px clamp(12px, 2vw, 18px); border-bottom: 3px solid var(--sp-accent); border-radius: var(--sp-radius); background: var(--sp-navy); color: var(--sp-navy-text); }
+        .tech-heading h1 { font-size: clamp(25px, 4vw, 34px); font-weight: 800; line-height: 1.1; letter-spacing: -.025em; margin: 3px 0 0; }
+        .tech-eyebrow { font-size: .75rem; font-weight: 750; letter-spacing: .105em; text-transform: uppercase; color: var(--sp-on-navy-muted); margin: 0; }
+        .tech-job-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+        .tech-job-nav a, .tech-store-switch > summary { min-height: 44px; display: inline-flex; gap: 7px; align-items: center; border: 1px solid var(--border); background: var(--surface); color: var(--foreground); padding: 8px 11px; border-radius: 8px; box-sizing: border-box; font-size: .9rem; font-weight: 700; text-decoration: none; }
+        .tech-job-nav a:hover, .tech-store-switch > summary:hover { background: var(--surface-2); border-color: var(--brand); }
+        .tech-job-nav small { color: var(--muted); font-size: .74rem; font-weight: 600; }
+        .tech-store-switch > summary { cursor: pointer; }
+        .tech-section { scroll-margin-top: 88px; }
+        .tech-panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 16px; }
+        .tech-panel-heading > .tech-panel-copy { display: grid; gap: 4px; min-width: 0; }
+        .tech-panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+        .tech-step-title { font-size: clamp(19px, 3vw, 24px); line-height: 1.16; margin: 0; font-weight: 800; letter-spacing: -.015em; }
+        .tech-step-description, .tech-helper { margin: 0; line-height: 1.4; color: var(--muted); }
+        .tech-step-description { font-size: .95rem; }
+        .tech-helper { font-size: .85rem; }
+        .tech-status { border: 1px solid var(--border); border-radius: 999px; padding: 4px 9px; background: var(--surface-2); color: var(--foreground); font-size: .78rem; font-weight: 700; }
+        .tech-current-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 160px),1fr)); gap: 8px; margin: 0; }
+        .tech-current-summary > div { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); min-width: 0; }
+        .tech-current-summary dt { color: var(--muted); font-size: .82rem; font-weight: 650; }
+        .tech-current-summary dd { margin: 3px 0 0; font-weight: 750; overflow-wrap: anywhere; }
+        .tech-job-list { list-style: none; margin: 0; padding: 0; }
+        .tech-job-list > li { padding-block: 9px; border-top: 1px solid var(--border); display: grid; gap: 2px; overflow-wrap: anywhere; }
+        .tech-job-list strong { font-size: .94rem; }
+        .tech-job-list span { font-size: .83rem; color: var(--muted); }
+        .tech-job-column { min-width: 0; }
+        .tech-job-column h3 { margin: 0 0 5px; line-height: 1.3; font-size: .9rem; font-weight: 750; }
+        .tech-job-column p { border-top: 1px solid var(--border); padding-top: 8px; }
+        .tech-primary-button { min-height: 48px !important; }
+        .tech-optional-equipment { border-top: 1px solid var(--border); }
+        .tech-optional-equipment > summary { cursor: pointer; min-height: 44px; box-sizing: border-box; padding: 11px 3px; color: var(--foreground); font-size: .89rem; font-weight: 750; }
+        .tech-optional-equipment > div { padding: 4px 0 8px; }
+        .tech-start-notes textarea { min-height: 62px !important; resize: vertical; }
+        .tech-finish-heading { font-size: 1rem; font-weight: 750; margin: 0; }
+        .maintenance-work-page .maintenance-work-shell { padding: clamp(10px, 2.3vw, 20px) !important; }
         .maintenance-work-page .maintenance-work-shell > :is(div, section) { min-width: 0; box-sizing: border-box; }
         .maintenance-work-page :is(.maintenance-work-fields, .tech-store-fields) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .maintenance-work-page .maintenance-work-fields input,
@@ -858,16 +882,16 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
       `}</style>
       <div className="maintenance-work-shell" style={shell}>
         <div style={pageWidth}>
-          <h1 style={{ fontSize: "clamp(24px, 4vw, 34px)", fontWeight: 900, margin: 0 }}>Work Orders</h1>
-          <p style={{ margin: "8px 0 0", lineHeight: 1.45 }}>Start your day, manage the job you’re on, or see what’s next.</p>
-          <nav className="tech-job-nav" aria-label="Technician work shortcuts">
-            <a href="#current-work-order">{inProgress ? "Current Job" : isFirstWorkOrderOfDay ? "Start Day" : "Next Job"}</a>
-            <a href="#my-jobs">My Jobs</a>
-            {canViewInventory ? <a href={maintenanceInventoryPath}>Current Inventory (read only)</a> : null}
-          </nav>
-          <div style={{ marginTop: 8, fontSize: 13, opacity: 0.75 }}>
-            Times displayed in <b>{TZ}</b>.
-          </div>
+          <header className="tech-heading">
+            <div>
+              <p className="tech-eyebrow">Maintenance</p>
+              <h1>Work Orders</h1>
+            </div>
+            <nav className="tech-job-nav" aria-label="Technician work shortcuts">
+              <a href="#my-jobs">My Jobs</a>
+              {canViewInventory ? <a href={maintenanceInventoryPath}>Current Inventory <small>(read only)</small></a> : null}
+            </nav>
+          </header>
 
           {!canCreate ? (
             <div style={{ marginTop: 10, fontSize: 13, opacity: 0.8 }}>
@@ -895,19 +919,20 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
         </div>
 
         {/* TOP CARD: Start OR End */}
-        <section id="current-work-order" aria-labelledby="tech-work-title" style={{ ...card, ...pageWidth, marginTop: 14, display: "grid", gap: 12 }}>
-          <h2 id="tech-work-title" className="tech-step-title">{inProgress ? "Current Job" : isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}</h2>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <p className="tech-step-description">{inProgress ? "Record your work and ending mileage before you finish." : isFirstWorkOrderOfDay ? "Choose your first store and enter the mileage on your odometer." : "Choose your next store. Starting mileage carries over from your last job."}</p>
-            {photoTargetId ? (
-              <a href={`/maintenance/work-orders/${photoTargetId}`} style={btnPictures}>
-                Add Pictures
-              </a>
-            ) : (
-              <button type="button" style={{ ...btnPictures, opacity: 0.55, cursor: "not-allowed" }} disabled>
-                Add Pictures
-              </button>
-            )}
+        <section id="current-work-order" className="tech-section" aria-labelledby="tech-work-title" style={{ ...card, ...pageWidth, marginTop: 12, display: "grid", gap: 10 }}>
+          <div className="tech-panel-heading">
+            <div className="tech-panel-copy">
+              <h2 id="tech-work-title" className="tech-step-title">{inProgress ? "Current Job" : isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}</h2>
+              <p className="tech-step-description">{inProgress ? "Log the work you did and enter ending mileage." : isFirstWorkOrderOfDay ? "Pick your first store and enter the current odometer reading." : "Pick your next store. Mileage carries over automatically."}</p>
+            </div>
+            {inProgress || photoTargetId ? (
+              <div className="tech-panel-actions">
+                {inProgress ? <span className="tech-status">In progress</span> : null}
+                {photoTargetId ? (
+                  <a href={`/maintenance/work-orders/${photoTargetId}`} style={btnPictures}>Add Pictures</a>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {!inProgress ? (
@@ -919,7 +944,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                   You don’t have any locations assigned yet. Ask an admin to assign your primary/optional locations.
                 </div>
               ) : (
-                <form action={startWorkOrderAction} style={{ display: "grid", gap: 12 }}>
+                <form action={startWorkOrderAction} style={{ display: "grid", gap: 10 }}>
                   <div className="maintenance-work-fields">
                     <label style={label}>
                       Destination Store (required)
@@ -953,29 +978,32 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                   </div>
 
                   {suggestedStartingMileage !== null ? (
-                    <div style={{ fontSize: 13, opacity: 0.82 }}>
-                      Starting mileage comes from your last job’s ending mileage. You do not need to enter it again.
-                    </div>
+                    <p className="tech-helper">Starting mileage is filled in from your last job.</p>
                   ) : invalidLegacyCarryover ? (
                     <p role="status">The previous mileage reading was invalid. Enter the current odometer reading to start.</p>
                   ) : null}
 
-                  <label style={label}>
+                  <label className="tech-start-notes" style={label}>
                     Notes (optional, required if Other is selected)
-                    <textarea name="notes" placeholder="Short description (optional)..." style={textareaBase} />
+                    <textarea name="notes" placeholder="Anything to know before starting?" style={textareaBase} />
                   </label>
 
-                  <div>
-                    <WorkOrderEquipmentSelector
-                      title="Equipment Areas (optional)"
-                      areaOptions={equipmentCategories}
-                      templatesByArea={checklistItemsByArea}
-                      checkboxStyle={checkboxStyle}
-                      gridWrapStyle={gridWrap}
-                      areaLabelStyle={gridItem}
-                      helperText="Select the equipment areas you expect to work on and, when available, check the detailed tasks under each area."
-                    />
-                  </div>
+                  {equipmentCategories.length > 0 ? (
+                    <details className="tech-optional-equipment">
+                      <summary>Equipment areas (optional)</summary>
+                      <div>
+                        <WorkOrderEquipmentSelector
+                          title="Equipment checklist"
+                          areaOptions={equipmentCategories}
+                          templatesByArea={checklistItemsByArea}
+                          checkboxStyle={checkboxStyle}
+                          gridWrapStyle={gridWrap}
+                          areaLabelStyle={gridItem}
+                          helperText="Select the equipment areas you expect to work on and, when available, check the detailed tasks under each area."
+                        />
+                      </div>
+                    </details>
+                  ) : null}
 
                   <button className="tech-primary-button" type="submit" style={{ ...btnStartTime, width: "min(100%, 340px)" }}>
                     {isFirstWorkOrderOfDay ? "Start Day" : "Start Work Order"}
@@ -985,11 +1013,10 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
             </>
           ) : (
             <>
-              <div className="tech-current-summary">
-                <div><strong>Store</strong><br />{inProgress.location?.name ?? "—"}</div>
-                <div><strong>Started</strong><br />{fmtLocal(inProgress.startTime)}</div>
-                <div><strong>Status</strong><br />In Progress</div>
-              </div>
+              <dl className="tech-current-summary">
+                <div><dt>Store</dt><dd>{inProgress.location?.name ?? "—"}</dd></div>
+                <div><dt>Started</dt><dd>{fmtLocal(inProgress.startTime)}</dd></div>
+              </dl>
 
               {canUpdateOwn && allowedLocations.some((l) => l.id !== inProgress.locationId) ? (
                 <TechnicianStoreSwitch action={changeActiveStoreAction} id={inProgress.id} locationId={inProgress.locationId}
@@ -997,7 +1024,7 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                   labelStyle={label} inputStyle={input} buttonStyle={btnSaveEdit} />
               ) : null}
 
-              <h3 className="tech-step-title" style={{ marginTop: 6 }}>Finish This Job</h3>
+              <h3 className="tech-finish-heading">Finish This Job</h3>
 
               {!canSubmitOwn ? (
                 <div style={{ fontSize: 14, opacity: 0.85 }}>You don’t have permission to end/submit your work orders.</div>
@@ -1074,45 +1101,47 @@ export default async function MaintenanceWorkOrdersPage({ searchParams }: { sear
                     </button>
                   </div>
 
-                  <div style={{ fontSize: 14, opacity: 0.85 }}>
-                    End Work Order carries the ending mileage into the next start form. End Day clears the next start mileage so the next button reads <b>Start Day</b>.
-                  </div>
+                  <p className="tech-helper"><b>End Work Order</b> carries mileage to the next job. <b>End Day</b> resets it for tomorrow.</p>
                 </form>
               )}
             </>
           )}
         </section>
 
-        <section id="my-jobs" aria-labelledby="tech-my-jobs-title" style={{ ...card, ...pageWidth, marginTop: 14, display: "grid", gap: 12 }}>
-          <h2 id="tech-my-jobs-title" className="tech-step-title">My Jobs</h2>
-          <p className="tech-step-description">See what’s assigned to you or find jobs you’ve already worked.</p>
+        <section id="my-jobs" className="tech-section" aria-labelledby="tech-my-jobs-title" style={{ ...card, ...pageWidth, marginTop: 12, display: "grid", gap: 10 }}>
+          <div className="tech-panel-heading">
+            <div className="tech-panel-copy">
+              <h2 id="tech-my-jobs-title" className="tech-step-title">My Jobs</h2>
+              <p className="tech-step-description">{canViewRequests ? "Your assigned and recently completed requests." : "Find work orders you’ve already worked on."}</p>
+            </div>
+            <nav className="tech-job-nav" aria-label="Job records">
+              <a href="#work-order-history">Work Order History</a>
+              {canViewRequests ? <a href="/maintenance-requests">Maintenance Requests</a> : null}
+            </nav>
+          </div>
           {canViewRequests ? (
             <div className="maintenance-work-fields">
-              <div>
-                <h3>Upcoming Assigned Requests</h3>
+              <div className="tech-job-column">
+                <h3>Assigned to Me</h3>
                 {assignedJobs.length ? <ul className="tech-job-list">{assignedJobs.map((request) => (
-                  <li key={request.id}><strong>{request.title}</strong><br />{request.location.name}<br />Assigned request opened {fmtLocal(request.createdAt)}</li>
-                ))}</ul> : <p>No open requests assigned to you.</p>}
+                  <li key={request.id}><strong>{request.title}</strong><span>{request.location.name} · Opened {fmtLocal(request.createdAt)}</span></li>
+                ))}</ul> : <p className="tech-helper">No open requests assigned to you.</p>}
               </div>
-              <div>
-                <h3>Recently Completed Requests</h3>
+              <div className="tech-job-column">
+                <h3>Recently Completed</h3>
                 {finishedJobs.length ? <ul className="tech-job-list">{finishedJobs.map((request) => (
-                  <li key={request.id}><strong>{request.title}</strong><br />{request.location.name}<br />Completed {fmtLocal(request.resolvedAt)}</li>
-                ))}</ul> : <p>No completed requests assigned to you yet.</p>}
+                  <li key={request.id}><strong>{request.title}</strong><span>{request.location.name} · Completed {fmtLocal(request.resolvedAt)}</span></li>
+                ))}</ul> : <p className="tech-helper">No completed requests assigned to you yet.</p>}
               </div>
             </div>
           ) : null}
-          <div className="tech-job-nav">
-            <a href="#work-order-history">My Work Order History</a>
-            {canViewRequests ? <a href="/maintenance-requests">Open Maintenance Requests</a> : null}
-          </div>
         </section>
 
         {/* LIST */}
-        <div id="work-order-history" className="maintenance-work-history" style={{ ...card, ...pageWidth, marginTop: 14 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 900, margin: 0 }}>My Work Order History</h2>
-          <p style={{ margin: "8px 0 0", fontSize: 15 }}>
-            {historyAnchor ? "Older work orders" : "Newest work orders first"}
+        <div id="work-order-history" className="maintenance-work-history tech-section" style={{ ...card, ...pageWidth, marginTop: 12 }}>
+          <h2 className="tech-step-title">My Work Order History</h2>
+          <p className="tech-helper" style={{ marginTop: 4 }}>
+            {historyAnchor ? "Older work orders" : "Newest work orders first"} · Times displayed in <b>{TZ}</b>.
           </p>
 
           <div style={{ overflowX: "auto", marginTop: 12 }}>

@@ -60,7 +60,7 @@ export default async function MaintenanceTicketsExportPage({
 
   return (
     <main style={{ padding: 16, maxWidth: 900 }}>
-      <h1 style={{ fontSize: 20, fontWeight: 900 }}>Export Maintenance Tickets</h1>
+      <h1 className="sp-route-title" style={{ fontSize: 20, fontWeight: 900 }}>Export Maintenance Tickets</h1>
       <p style={{ marginTop: 6, opacity: 0.8 }}>
         Exports a CSV from <code>/api/admin/maintenance-tickets/export</code>.
       </p>

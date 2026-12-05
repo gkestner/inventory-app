@@ -141,7 +141,7 @@ export default async function TechnicianWorkloadReportPage({
       <div style={{ maxWidth: 1180, margin: "0 auto", display: "grid", gap: 12 }}>
         <section style={{ border, borderRadius: 14, background: "var(--surface)", padding: 16 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Technician Workload + Throughput</h1>
+            <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Technician Workload + Throughput</h1>
             <Link href="/admin/reports" style={{ textDecoration: "none", fontWeight: 800 }}>
               Back to Reports
             </Link>
@@ -164,7 +164,7 @@ export default async function TechnicianWorkloadReportPage({
           </button>
         </form>
 
-        <section style={{ border, borderRadius: 14, background: "var(--surface)", overflow: "auto" }}>
+        <section data-report-scroll role="region" aria-label="Technician workload table" tabIndex={0} style={{ border, borderRadius: 14, background: "var(--surface)", overflow: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>

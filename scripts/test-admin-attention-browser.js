@@ -40,8 +40,8 @@ function load() {
       loadUserPermissions: async () => access,
       hasAnyPermission: (perms, required) => perms.allowAll || required.some((p) => perms.permissions.has(p)),
     },
-    "./admin-home.module.css": new Proxy({}, { get: (_value, k) => k === classNames ? false : k }),
-    "./components/admin-home.module.css": new Proxy({}, { get: (_value, k) => k === classNames ? false : k }),
+    "./admin-home.module.css": new Proxy({}, { get: (_value, k) => k === classNames ? false : "admin-fixture-" + k }),
+    "./components/admin-home.module.css": new Proxy({}, { get: (_value, k) => k === classNames ? false : "admin-fixture-" + k }),
   };
   Module._load = function (name, ...args) {
     return Object.hasOwn(mock, name) ? mock[name] : original.call(this, name, ...args);
@@ -63,6 +63,7 @@ async function browserBundle() {
       import Directory from "./app/admin/components/AdminToolDirectory";
       const entry = document.querySelector("#all-tools");
       const container = document.createElement("div");
+      container.style.display = "contents";
       entry.replaceWith(container);
       createRoot(container).render(createElement(Directory, window.adminToolFixture));
     ` },
@@ -74,7 +75,7 @@ async function browserBundle() {
         hook.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({
           contents: path === "next/link"
             ? 'import { createElement } from "react"; export default function Link({ href, children, className, title }) { return createElement("a", { href, className, title }, children); }'
-            : 'export default new Proxy({}, { get: (_obj, key) => key });',
+            : 'export default new Proxy({}, { get: (_obj, key) => "admin-fixture-" + key });',
           resolveDir: process.cwd(),
         }));
       },
@@ -89,8 +90,13 @@ async function browserBundle() {
   session = { user: { id: "fixture-user", role: Role.EMPLOYEE } };
   access = granted(P.VIEW_CHECKOUT);
   await assert.rejects(page({}), { message: "redirect:/" });
-  assert.deepEqual(queries, []);
+  session = { user: { id: "fixture-technician", role: Role.MAINTENANCE } };
+  access = { ...granted(P.VIEW_WORK_ORDERS, P.VIEW_INVENTORY, P.VIEW_COMPANY_VEHICLE_LOG,
+    P.CREATE_COMPANY_VEHICLE_INFO, P.EDIT_COMPANY_VEHICLE_INFO), role: Role.MAINTENANCE };
+  await assert.rejects(page({ searchParams: Promise.resolve({ tool: "users" }) }), { message: "redirect:/" });
+  assert.deepEqual(queries, [], "unauthorized workspace visits must never query office queues");
 
+  session = { user: { id: "fixture-user", role: Role.EMPLOYEE } };
   access = granted(P.ADMIN_VIEW_USERS);
   const usersHtml = renderToStaticMarkup(await page({}));
   assert.match(usersHtml, /No attention queues are assigned/);
@@ -120,7 +126,7 @@ async function browserBundle() {
     .find((path) => path && existsSync(path));
   assert(executablePath, "Set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH for browser checks");
   const browser = await chromium.launch({ executablePath, headless: true });
-  const css = readFileSync("app/globals.css", "utf8") + "\n" + readFileSync("app/admin/components/admin-home.module.css", "utf8");
+  const css = readFileSync("app/globals.css", "utf8") + "\n" + readFileSync("app/admin/components/admin-home.module.css", "utf8").replace(/:global\(([^()]+)\)/g, "$1").replace(/\.([a-zA-Z_][\w-]*)/g, ".admin-fixture-$1");
   try {
     for (const [width, theme] of [[320, "light"], [320, "dark"], [768, "light"], [768, "dark"], [1280, "light"], [1280, "dark"]]) {
       queries = [];
@@ -143,7 +149,46 @@ async function browserBundle() {
         });
         await tab.goto("https://success-plus.test/admin");
         await tab.getByRole("heading", { name: "Admin Dashboard" }).waitFor();
-        await tab.getByRole("heading", { name: "Needs Attention" }).waitFor();
+        const actionHeading = tab.getByRole("heading", { name: "Needs Attention" });
+        await actionHeading.waitFor();
+        assert.equal(await tab.locator("main[data-admin-dashboard-root]").count(), 1);
+        assert.equal(await tab.getByRole("link", { name: /Browse All Tools/ }).count(), 0);
+        const shortcuts = tab.getByRole("navigation", { name: "Admin quick links" });
+        assert.deepEqual(await shortcuts.getByRole("link").allTextContents(),
+          access.allowAll ? ["Inventory", "Reports", "Users & Access", "Settings"] : ["Inventory", "Reports", "Settings"]);
+        const expectedColumns = 2;
+        assert.equal(await shortcuts.locator(".admin-fixture-quickTools").evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").filter((track) => parseFloat(track) > 0).length), expectedColumns);
+        for (const link of await shortcuts.getByRole("link").all()) {
+          const bounds = await link.boundingBox();
+          assert(bounds && bounds.height >= 50 && bounds.y + bounds.height < 650, "quick link should remain a large, near-top tile");
+        }
+
+        const contrast = await actionHeading.evaluate((node) => {
+          function luminance(color) {
+            const rgb = color.match(/[\d.]+/g).slice(0, 3).map(Number).map((component) => {
+              const value = component / 255;
+              return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+          }
+          const a = luminance(getComputedStyle(node).color);
+          const b = luminance(getComputedStyle(node.closest(".admin-fixture-attention")).backgroundColor);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+        assert(contrast >= 4.5, "Needs Attention accent should meet text contrast in either theme");
+
+        if (access.allowAll) {
+          const primary = tab.getByRole("region", { name: "Needs Attention" });
+          assert.deepEqual((await primary.getByRole("link").allTextContents()).map((text) => text.replace(/\d+$/, "")),
+            ["Open maintenance requests", "Work orders to review"]);
+          assert.equal(await tab.getByRole("link", { name: /Arrived parts to receive/ }).count(), 0);
+          const disclosure = tab.locator("summary").filter({ hasText: "Other attention queues" });
+          assert.match(await disclosure.innerText(), /2 with work waiting/);
+          await disclosure.focus();
+          await disclosure.press("Enter");
+        } else {
+          assert.equal(await tab.getByText("Other attention queues", { exact: false }).count(), 0);
+        }
         await tab.getByRole("link", { name: /Arrived parts to receive/ }).waitFor();
         const query = tab.getByRole("searchbox", { name: "Find a tool" });
         await query.fill("inventory, receiving");

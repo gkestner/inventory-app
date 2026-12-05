@@ -72,27 +72,17 @@ export default async function EmployeeHomePage() {
     },
   });
 
-  const border = "1px solid rgba(128,128,128,0.25)";
+  const border = "1px solid var(--border)";
   const surface = "var(--surface)";
   const fg = "var(--foreground)";
 
   return (
     <main>
       <div style={{ maxWidth: 1100, margin: "0 auto", color: fg }}>
-      <section
-        style={{
-          border,
-          borderRadius: 16,
-          background: "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 68%)",
-          boxShadow: "var(--shadow)",
-          padding: 18,
-        }}
-      >
-      <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Employee Dashboard</h1>
-      <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.5 }}>
-        Fast access to your daily tasks and recent ticket activity.
-      </p>
-      </section>
+      <header className="sp-module-title">
+        <h1>Employee Dashboard</h1>
+        <p className="sp-module-description">Open your daily tools or review your recent checkout tickets.</p>
+      </header>
 
       <div
         style={{

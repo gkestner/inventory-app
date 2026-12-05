@@ -1303,12 +1303,11 @@ export default async function TemperatureDashboardPage({
               border: "1px solid var(--border)",
               borderRadius: 16,
               padding: 18,
-              background:
-                "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 70%)",
+              background: "var(--surface)",
               boxShadow: "var(--shadow)",
             }}
           >
-            <h1 style={{ margin: 0, fontSize: 30, fontWeight: 950 }}>Mocreo Temperature Dashboard</h1>
+            <h1 className="sp-route-title">Mocreo Temperature Dashboard</h1>
             <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>{statusMessage}</p>
             <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
               <code>POST /api/integrations/mocreo/sync</code>

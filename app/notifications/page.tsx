@@ -45,7 +45,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         <header className={styles.heading}>
           <div>
             <p className={styles.eyebrow}>YOUR WORKSPACE</p>
-            <h1>Notifications <span className={styles.unreadBadge}>{unread} unread</span></h1>
+            <h1 className="sp-route-title">Notifications <span className={styles.unreadBadge}>{unread} unread</span></h1>
             <p className={styles.muted}>Keep track of alerts, assignments, and workflow updates.</p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

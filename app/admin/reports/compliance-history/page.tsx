@@ -58,8 +58,8 @@ export default async function ComplianceHistoryPage({ searchParams }: { searchPa
   const href = (page: number) => `/admin/reports/compliance-history?${complianceHistoryQuery(filters, page)}`;
 
   return <main className={styles.report}>
-    <header className={styles.header}>
-      <div><p className={styles.eyebrow}>REPORTS / FACILITIES</p><h1>Compliance history</h1><p>Every saved service entry, organized by location and section.</p></div>
+    <header className={styles.header} data-report-hero>
+      <div><p className={styles.eyebrow}>REPORTS / FACILITIES</p><h1 className="sp-route-title">Compliance history</h1><p>Every saved service entry, organized by location and section.</p></div>
       <nav aria-label="Compliance report navigation" className={styles.links}><Link href="/admin/reports">Reports Hub</Link><Link href="/admin/preventative-maintenance/compliance">Compliance dashboard</Link></nav>
     </header>
     <form method="get" className={`${styles.filters} ${styles.noPrint}`}>

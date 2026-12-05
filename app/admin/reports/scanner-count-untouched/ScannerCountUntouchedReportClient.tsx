@@ -187,7 +187,7 @@ export default function ScannerCountUntouchedReportClient() {
       </section>
 
       {report && report.items.length > 0 ? (
-        <section style={{ border, borderRadius: 14, background: "var(--surface)", boxShadow: "var(--shadow)", overflow: "auto" }}>
+        <section data-report-scroll role="region" aria-label="Scanner count untouched parts table" tabIndex={0} style={{ border, borderRadius: 14, background: "var(--surface)", boxShadow: "var(--shadow)", overflow: "auto" }}>
           <table style={{ width: "100%", minWidth: 940, borderCollapse: "collapse" }}>
             <thead>
               <tr>

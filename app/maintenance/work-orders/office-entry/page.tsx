@@ -239,7 +239,7 @@ export default async function WorkOrderOfficeEntryPage() {
   return (
     <main style={shell}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Work Orders: Office Entry</h1>
+        <h1 className="sp-route-title">Work Orders: Office Entry</h1>
         <Link href="/maintenance/work-orders" style={{ ...btn, textDecoration: "none" }}>
           Back to Work Orders
         </Link>
@@ -253,7 +253,7 @@ export default async function WorkOrderOfficeEntryPage() {
       <section style={card}>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>Create Work Order For Another User</h2>
         <form action={createOfficeWorkOrderAction} style={{ display: "grid", gap: 12, marginTop: 12 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
             <label style={label}>
               Technician (required)
               <select name="createdByUserId" defaultValue={users[0]?.id ?? ""} style={input} required>
@@ -279,7 +279,7 @@ export default async function WorkOrderOfficeEntryPage() {
             </label>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
             <label style={label}>
               Status
               <select name="status" defaultValue="SUBMITTED" style={input}>
@@ -294,7 +294,7 @@ export default async function WorkOrderOfficeEntryPage() {
             </label>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
             <label style={label}>
               Start Time (required)
               <input

@@ -383,7 +383,7 @@ export default async function AdminReportsIndexPage({
   return (
     <main>
       <div style={{ maxWidth: 1260, margin: "0 auto", color: fg }}>
-        <section
+        <section data-report-hero
           style={{
             border,
             borderRadius: 16,
@@ -393,7 +393,7 @@ export default async function AdminReportsIndexPage({
           }}
         >
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 30, fontWeight: 900, margin: 0 }}>Reports Hub</h1>
+          <h1 className="sp-module-title" style={{ fontSize: 30, fontWeight: 900, margin: 0 }}>Reports Hub</h1>
 
           {canItemsReports ? (
             <Link

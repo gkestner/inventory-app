@@ -56,9 +56,9 @@ export default async function MaintenanceInventoryPage({ searchParams }: {
           .maintenance-stock-page .maintenance-stock-actions { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
         }
       `}</style>
-      <header style={panel}>
+      <header className="sp-module-title">
         <h1 style={{ margin: 0, fontSize: "clamp(24px, 4vw, 34px)" }}>Current Inventory</h1>
-        <p style={{ margin: "6px 0 0" }}><strong>Read only.</strong> Look up parts and see how many are on hand.</p>
+        <p className="sp-module-description" style={{ margin: "6px 0 0" }}><strong>Read only.</strong> Look up parts and see how many are on hand.</p>
       </header>
 
       <form action={maintenanceInventoryPath} method="get" role="search" style={{ ...panel, display: "grid", gap: 10 }}>

@@ -71,21 +71,20 @@ function parseBool(v: FormDataEntryValue | null): boolean {
 }
 
 function pageWrap(): CSSProperties {
-  return { padding: 16, maxWidth: 1400, margin: "0 auto" };
+  return { padding: 16, maxWidth: 1320, margin: "0 auto", color: "var(--foreground)" };
 }
 
 function card(): CSSProperties {
   return {
-    border: "1px solid rgba(255,255,255,0.10)",
-    background: "rgba(0,0,0,0.25)",
+    border: "1px solid var(--border)",
+    background: "var(--surface)",
     borderRadius: 14,
     padding: 14,
-    backdropFilter: "blur(6px)",
   };
 }
 
 function label(): CSSProperties {
-  return { fontSize: 12, color: "rgba(255,255,255,0.65)", display: "block", marginBottom: 6 };
+  return { fontSize: 12, color: "var(--muted)", display: "block", marginBottom: 6 };
 }
 
 function input(): CSSProperties {
@@ -93,25 +92,24 @@ function input(): CSSProperties {
     width: "100%",
     padding: "10px 12px",
     borderRadius: 12,
-    border: "1px solid rgba(255,255,255,0.14)",
-    background: "rgba(0,0,0,0.35)",
-    color: "white",
-    outline: "none",
+    border: "1px solid var(--input-border)",
+    background: "var(--input-bg)",
+    color: "var(--foreground)",
   };
 }
 
 function selectInput(): CSSProperties {
   return {
     ...input(),
-    background: "#0f1d33",
-    color: "#f8fafc",
+    background: "var(--input-bg)",
+    color: "var(--input-fg)",
   };
 }
 
 function optionStyle(): CSSProperties {
   return {
-    background: "#0f1d33",
-    color: "#f8fafc",
+    background: "var(--input-bg)",
+    color: "var(--input-fg)",
   };
 }
 
@@ -121,9 +119,9 @@ function btn(variant: "primary" | "danger" | "ghost" = "ghost"): CSSProperties {
     padding: "10px 12px",
     fontSize: 14,
     lineHeight: "18px",
-    border: "1px solid rgba(255,255,255,0.14)",
-    background: "rgba(0,0,0,0.25)",
-    color: "white",
+    border: "1px solid var(--input-border)",
+    background: "var(--surface)",
+    color: "var(--foreground)",
     cursor: "pointer",
     textDecoration: "none",
     display: "inline-flex",
@@ -133,16 +131,16 @@ function btn(variant: "primary" | "danger" | "ghost" = "ghost"): CSSProperties {
     whiteSpace: "nowrap",
   };
   if (variant === "primary") {
-    return { ...base, background: "rgba(37,99,235,0.85)", borderColor: "rgba(37,99,235,0.85)" };
+    return { ...base, background: "var(--brand)", borderColor: "var(--brand)", color: "var(--brand-contrast)" };
   }
   if (variant === "danger") {
-    return { ...base, background: "rgba(220,38,38,0.85)", borderColor: "rgba(220,38,38,0.85)" };
+    return { ...base, background: "var(--sp-accent)", borderColor: "var(--sp-accent)", color: "var(--sp-accent-text)" };
   }
   return base;
 }
 
 function hr(): CSSProperties {
-  return { border: "none", borderTop: "1px solid rgba(255,255,255,0.10)", margin: "12px 0" };
+  return { border: "none", borderTop: "1px solid var(--border)", margin: "12px 0" };
 }
 
 type PermMeta = {
@@ -539,10 +537,10 @@ export default async function AccessTitlesPage({
 
   return (
     <div style={pageWrap()}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: "white" }}>Access Titles</div>
-          <div style={{ fontSize: 13, color: "rgba(255,255,255,0.6)", marginTop: 6 }}>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>Access Titles</h1>
+          <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 6 }}>
             Create titles (roles) and assign permissions.
           </div>
         </div>
@@ -560,7 +558,7 @@ export default async function AccessTitlesPage({
             <input type="hidden" name="module" value={moduleFilter} />
             <input type="hidden" name="q" value={q} />
 
-            <div style={{ minWidth: 320 }}>
+            <div style={{ minWidth: 0, width: "min(20rem, 100%)" }}>
               <div style={label()}>Access Title</div>
               <select key={titleId ?? "none"} name="titleId" defaultValue={titleId ?? ""} style={selectInput()}>
                 {titles.map((t) => (
@@ -579,7 +577,7 @@ export default async function AccessTitlesPage({
           <details>
             <summary style={{ ...btn("ghost"), listStyle: "none" }}>▶ Create new title</summary>
             <div style={{ marginTop: 10, ...card(), padding: 12 }}>
-              <form action={createTitleAction} style={{ display: "grid", gap: 10, width: 420, maxWidth: "100%" }}>
+              <form action={createTitleAction} style={{ display: "grid", gap: 10, width: "min(26rem, 100%)" }}>
                 <div>
                   <div style={label()}>Name</div>
                   <input name="name" style={input()} placeholder="Accounting" />
@@ -602,10 +600,10 @@ export default async function AccessTitlesPage({
       <div style={{ display: "grid", gridTemplateColumns: "360px 1fr", gap: 14, alignItems: "start" }}>
         <div style={card()}>
           {!selectedTitle ? (
-            <div style={{ color: "rgba(255,255,255,0.7)" }}>Select a title to edit.</div>
+            <div style={{ color: "var(--muted)" }}>Select a title to edit.</div>
           ) : (
             <>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "white" }}>Title Details</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--foreground)" }}>Title Details</div>
               <div style={{ height: 10 }} />
 
               <form action={saveTitleDetailsAction} style={{ display: "grid", gap: 10 }}>
@@ -645,7 +643,7 @@ export default async function AccessTitlesPage({
                     Delete title
                   </button>
                 </form>
-                <div style={{ marginTop: 8, fontSize: 12, color: "rgba(255,255,255,0.55)" }}>
+                <div style={{ marginTop: 8, fontSize: 12, color: "var(--muted)" }}>
                   Deleting removes it from all users automatically.
                 </div>
               </div>
@@ -655,18 +653,18 @@ export default async function AccessTitlesPage({
 
         <div style={card()}>
           {!selectedTitle ? (
-            <div style={{ color: "rgba(255,255,255,0.7)" }}>Select a title to edit.</div>
+            <div style={{ color: "var(--muted)" }}>Select a title to edit.</div>
           ) : (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "white" }}>Permissions</div>
-                  <div style={{ fontSize: 12, color: "rgba(255,255,255,0.55)", marginTop: 4 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--foreground)" }}>Permissions</div>
+                  <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
                     Select by module + feature group.
                   </div>
                 </div>
 
-                <div style={{ fontSize: 12, color: "rgba(255,255,255,0.7)" }}>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>
                   Selected: <strong>{selectedCount}</strong> / {totalCount}
                 </div>
               </div>
@@ -700,7 +698,7 @@ export default async function AccessTitlesPage({
                   </button>
                 </form>
 
-                <div style={{ fontSize: 12, color: "rgba(255,255,255,0.65)" }}>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>
                   Scope: <strong>{moduleFilter}</strong>
                 </div>
               </div>
@@ -709,7 +707,7 @@ export default async function AccessTitlesPage({
 
               <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 12, alignItems: "start" }}>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "white", marginBottom: 8 }}>Modules</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "var(--foreground)", marginBottom: 8 }}>Modules</div>
 
                   <div style={{ display: "grid", gap: 8 }}>
                     {moduleCounts.map((m) => {
@@ -725,9 +723,9 @@ export default async function AccessTitlesPage({
                           style={{
                             padding: "8px 10px",
                             borderRadius: 12,
-                            border: `1px solid ${isActive ? "rgba(59,130,246,0.55)" : "rgba(255,255,255,0.14)"}`,
-                            background: isActive ? "rgba(59,130,246,0.20)" : "rgba(0,0,0,0.25)",
-                            color: "white",
+                            border: `1px solid ${isActive ? "rgba(59,130,246,0.55)" : "var(--input-border)"}`,
+                            background: isActive ? "rgba(59,130,246,0.20)" : "var(--surface)",
+                            color: "var(--foreground)",
                             textDecoration: "none",
                             display: "block",
                             fontSize: 14,
@@ -755,9 +753,9 @@ export default async function AccessTitlesPage({
                           style={{
                             padding: "8px 10px",
                             borderRadius: 12,
-                            border: `1px solid ${isActive ? "rgba(59,130,246,0.55)" : "rgba(255,255,255,0.14)"}`,
-                            background: isActive ? "rgba(59,130,246,0.20)" : "rgba(0,0,0,0.25)",
-                            color: "white",
+                            border: `1px solid ${isActive ? "rgba(59,130,246,0.55)" : "var(--input-border)"}`,
+                            background: isActive ? "rgba(59,130,246,0.20)" : "var(--surface)",
+                            color: "var(--foreground)",
                             textDecoration: "none",
                             display: "block",
                             fontSize: 14,
@@ -789,7 +787,7 @@ export default async function AccessTitlesPage({
                     <div style={hr()} />
 
                     {visible.length === 0 ? (
-                      <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 13 }}>
+                      <div style={{ color: "var(--muted)", fontSize: 13 }}>
                         No permissions match your filters.
                       </div>
                     ) : (
@@ -802,12 +800,12 @@ export default async function AccessTitlesPage({
                             <div
                               key={groupName}
                               style={{
-                                border: "1px solid rgba(255,255,255,0.10)",
+                                border: "1px solid var(--border)",
                                 borderRadius: 14,
                                 padding: 12,
                               }}
                             >
-                              <div style={{ fontSize: 14, fontWeight: 700, color: "white" }}>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--foreground)" }}>
                                 {groupName} <span style={{ opacity: 0.7, fontWeight: 600 }}>({sel}/{total})</span>
                               </div>
 
@@ -823,8 +821,8 @@ export default async function AccessTitlesPage({
                                       gap: 10,
                                       padding: 10,
                                       borderRadius: 12,
-                                      border: "1px solid rgba(255,255,255,0.10)",
-                                      background: "rgba(0,0,0,0.20)",
+                                      border: "1px solid var(--border)",
+                                      background: "var(--surface-2)",
                                       cursor: "pointer",
                                     }}
                                   >
@@ -836,7 +834,7 @@ export default async function AccessTitlesPage({
                                       style={{ marginTop: 3 }}
                                     />
                                     <div style={{ display: "grid", gap: 2 }}>
-                                      <div style={{ fontSize: 14, color: "white" }}>{p.label}</div>
+                                      <div style={{ fontSize: 14, color: "var(--foreground)" }}>{p.label}</div>
                                       <div
                                         style={{
                                           fontSize: 12,

@@ -451,7 +451,7 @@ function NotReadyPanel({ title, details }: { title: string; details: string[] })
     <main style={{ padding: 16 }}>
       <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Invoices</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Invoices</h1>
           <Link
             href="/admin/items"
             style={{
@@ -1191,7 +1191,7 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
     <main style={{ padding: 16 }}>
       <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: fg }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Invoices</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Admin: Invoices</h1>
           <Link
             href="/admin/items"
             style={{

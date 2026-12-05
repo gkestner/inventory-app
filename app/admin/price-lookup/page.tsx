@@ -195,7 +195,7 @@ export default function PriceLookupPage() {
 
   return (
     <main style={{ display: "grid", gap: 14, maxWidth: 980 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 900, margin: 0 }}>AI Part Price Lookup</h1>
+      <h1 className="sp-route-title" style={{ fontSize: 22, fontWeight: 900, margin: 0 }}>AI Part Price Lookup</h1>
       <p style={{ margin: 0, opacity: 0.85 }}>
         Enter a part number to search the web for the lowest exact match price and available alternatives.
       </p>

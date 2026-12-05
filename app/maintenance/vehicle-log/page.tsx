@@ -216,11 +216,10 @@ export default async function MaintenanceVehicleLogPage() {
       <section
         style={{
           ...card,
-          background:
-            "linear-gradient(150deg, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--surface) 70%)",
+          background: "var(--surface)",
         }}
       >
-        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>Vehicle Maintenance Log</h1>
+        <h1 className="sp-route-title">Vehicle Maintenance Log</h1>
         <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>
           Quick entry form for maintenance technicians to log work done on company vehicles.
         </p>

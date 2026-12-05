@@ -179,7 +179,7 @@ export default async function CheckoutOrdersReportPage({
     <main style={{ padding: 16 }}>
       <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Checkout Orders</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Checkout Orders</h1>
           <Link
             href="/admin/reports"
             style={{
@@ -273,7 +273,7 @@ export default async function CheckoutOrdersReportPage({
           {dateRange.error ? <p role="alert" style={{ color: "#b42318", margin: 0 }}>Enter valid dates with From on or before To.</p> : null}
         </form>
 
-        <div style={{ marginTop: 12, border, borderRadius: 10, overflowX: "hidden" }}>
+        <div data-report-scroll role="region" aria-label="Checkout orders table" tabIndex={0} style={{ marginTop: 12, border, borderRadius: 10, overflowX: "hidden" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>

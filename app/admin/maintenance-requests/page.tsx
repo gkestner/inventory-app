@@ -383,7 +383,7 @@ export default async function AdminMaintenanceRequestsPage({
     <main>
       <div style={{ maxWidth: 1300, margin: "0 auto", display: "grid", gap: 12 }}>
         <section style={{ border: "1px solid var(--border)", borderRadius: 16, padding: 18, background: "var(--surface)", boxShadow: "var(--shadow)" }}>
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 950 }}>Maintenance Request Queue</h1>
+          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 28, fontWeight: 950 }}>Maintenance Request Queue</h1>
           <p style={{ margin: "8px 0 0", color: "var(--muted)", lineHeight: 1.45 }}>
             Admin running log for maintenance issue requests, assignment visibility, and closeout actions. This is separate from Maintenance Tickets (parts checkout invoicing).
           </p>

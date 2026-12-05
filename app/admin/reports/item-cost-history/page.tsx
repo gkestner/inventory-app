@@ -163,7 +163,7 @@ export default async function AdminItemCostHistoryReportPage({ searchParams }: {
       <main style={{ padding: 16 }}>
         <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: "var(--foreground)" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Item Cost History</h1>
+            <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Item Cost History</h1>
             <Link
               href="/admin/items"
               style={{
@@ -382,7 +382,7 @@ export default async function AdminItemCostHistoryReportPage({ searchParams }: {
     <main style={{ padding: 16 }}>
       <div style={{ padding: 16, maxWidth: 1400, margin: "0 auto", color: fg }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Item Cost History</h1>
+          <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Item Cost History</h1>
 
           <Link
             href="/admin/items"
@@ -511,7 +511,7 @@ export default async function AdminItemCostHistoryReportPage({ searchParams }: {
         </div>
 
         {/* TABLE */}
-        <div style={{ marginTop: 14, overflowX: "auto", border, borderRadius: 14, background: surface }}>
+        <div data-report-scroll role="region" aria-label="Item cost history table" tabIndex={0} style={{ marginTop: 14, overflowX: "auto", border, borderRadius: 14, background: surface }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
