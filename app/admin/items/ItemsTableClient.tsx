@@ -1,6 +1,8 @@
 // app/admin/items/ItemsTableClient.tsx
 "use client";
 
+import { catalogStockState } from "@/app/lib/catalog-stock";
+
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { inventoryItemSearchMatches } from "@/app/lib/inventory-search";
@@ -511,6 +513,8 @@ export default function ItemsTableClient({
   const searchTimer = useRef<number | null>(null);
 
   // Edit
+  const [showFullTable, setShowFullTable] = useState(false);
+  const [openDetailsFor, setOpenDetailsFor] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -572,6 +576,7 @@ export default function ItemsTableClient({
   useEffect(() => {
     setRows(initialItems);
     setRowsSource(initialItems);
+    setOpenDetailsFor(null);
     clearSelection();
     cancelEdit();
     closeHistory();
@@ -1186,7 +1191,8 @@ export default function ItemsTableClient({
     typeof row.suggestedMinQty90Day === "number" ? row.suggestedMinQty90Day : null;
 
   // Column count (keep in sync with <thead> and colSpan below)
-  const COLS = 13;
+  const compact = !showFullTable && editingId === null;
+  const COLS = compact ? (canEdit ? 5 : 3) : (canEdit ? 13 : 11);
 
   return (
     <div
@@ -1198,19 +1204,6 @@ export default function ItemsTableClient({
         background: surface,
       }}
     >
-      {!searchSyncPending && mismatchCount > 0 ? (
-        <div
-          style={{
-            padding: 12,
-            borderBottom: "1px solid var(--border)",
-            background: "rgba(255, 152, 0, 0.10)",
-            fontWeight: 800,
-          }}
-        >
-          {mismatchCount} visible item{mismatchCount === 1 ? "" : "s"} have a min qty different from the {forecastLabel} suggested minimum.
-        </div>
-      ) : null}
-
       {/* Global bulk error banner */}
       {bulkError ? (
         <div style={{ padding: 12, borderBottom: "1px solid var(--border)", color: danger, background: surface }}>
@@ -1321,14 +1314,18 @@ export default function ItemsTableClient({
 
       {/* Pagination + search strip */}
       <div style={{ padding: 10, borderBottom: "1px solid var(--border)", background: surface }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div className="sp-catalog-aux-summary">
           <div role="status" style={{ fontSize: 12, opacity: 0.85 }}>
             {searchSyncPending
               ? "Searching the full catalog…"
               : `${total.toLocaleString()} results • page ${page} / ${totalPages}`}
           </div>
 
-          <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+          <div className="sp-catalog-layout-toggle" style={{ marginLeft: "auto" }}>
+            <button type="button" className="sp-stock-control" disabled={searchLocked}
+              aria-pressed={showFullTable} onClick={() => setShowFullTable((previous) => !previous)}>
+              {showFullTable ? "Compact view" : "Full table"}
+            </button>
             <button
               onClick={() => goToPage(page - 1)}
               disabled={searchSyncPending || page <= 1}
@@ -1433,8 +1430,12 @@ export default function ItemsTableClient({
             ? "Finish or cancel the current item action before starting a new search."
             : "Results update as you type. Add spaces or commas to require all terms."}
         </p>
+        {!searchSyncPending && mismatchCount > 0 ? (
+          <p className="sp-catalog-location" style={{ margin: "6px 0 0" }}>{mismatchCount} on this page have a different suggested minimum.</p>
+        ) : null}
       </div>
 
+      {editingId ? <div className="sp-catalog-edit-notice" role="status">Editing an item. Save or cancel to return to browsing.</div> : null}
       {saveError ? (
         <div style={{ padding: 12, borderBottom: "1px solid var(--border)", color: danger }}>{saveError}</div>
       ) : null}
@@ -1462,11 +1463,12 @@ export default function ItemsTableClient({
           }
         `}</style>
 
-        <table data-items-table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "auto" }}>
+        <table data-items-table className="sp-catalog-table" data-compact={compact ? "" : undefined} data-editing={editingId ? "" : undefined} style={{ width: "100%", borderCollapse: "collapse", tableLayout: "auto" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid var(--border)" }}>
               {canEdit ? (
                 <th
+                  data-column="select"
                   style={{
                     width: 44,
                     textAlign: "left",
@@ -1506,6 +1508,7 @@ export default function ItemsTableClient({
               ].map((h) => (
                 <th
                   key={h}
+                  data-column={h === "Name" ? "item" : h === "On Hand" ? "stock" : h === "Cost" ? "cost" : h === "Actions" ? "actions" : "secondary"}
                   style={{
                     textAlign: "left",
                     padding: 10,
@@ -1517,7 +1520,7 @@ export default function ItemsTableClient({
                     background: surface,
                   }}
                 >
-                  {h}
+                  {compact && h === "Name" ? "Part / item" : h}
                 </th>
               ))}
             </tr>
@@ -1562,14 +1565,14 @@ export default function ItemsTableClient({
 
               return (
                 <Fragment key={row.id}>
-                  <tr
+                  <tr data-catalog-row data-current-editor={isEditing ? "" : undefined}
                     style={{
                       borderBottom: "1px solid var(--border)",
                       background: isCreated ? surface2 : "transparent",
                     }}
                   >
                     {canEdit ? (
-                      <td style={{ padding: 10 }}>
+                      <td data-column="select" style={{ padding: 10 }}>
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -1585,7 +1588,7 @@ export default function ItemsTableClient({
                       </td>
                     ) : null}
 
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td data-column="secondary" data-edit-label="Part number" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {isEditing ? (
                         <input
                           value={draft?.partNumber ?? ""}
@@ -1604,7 +1607,7 @@ export default function ItemsTableClient({
                       )}
                     </td>
 
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td data-column="secondary" data-edit-label="Vendor" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {isEditing ? (
                         <select
                           value={draft?.vendor ?? "SUCCESS_PLUS"}
@@ -1632,7 +1635,7 @@ export default function ItemsTableClient({
                       )}
                     </td>
 
-                    <td style={{ padding: 10, minWidth: 220 }}>
+                    <td data-column="item" data-edit-label="Name" style={{ padding: 10, minWidth: 220 }}>
                       {isEditing ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                           <input
@@ -1650,11 +1653,26 @@ export default function ItemsTableClient({
                           {errors.name ? <span style={{ fontSize: 12, color: danger }}>{errors.name}</span> : null}
                         </div>
                       ) : (
-                        row.name
+                        <div className="sp-catalog-name">
+                          <strong>{row.name}</strong>
+                          {compact ? <>
+                            <div className="sp-stock-meta">
+                              {row.partNumber ? <span>Part <b>{row.partNumber}</b></span> : null}
+                              <span>SKU <b>{row.sku}</b></span>
+                            </div>
+                            {mfg || orderFrom ? <span className="sp-catalog-location">{[mfg, orderFrom && orderFrom.toLowerCase() !== mfg.toLowerCase() ? orderFrom : ""].filter(Boolean).join(" · ")}</span> : null}
+                            {skuRoom ? <span className="sp-catalog-location">Loc {skuRoom.location} · Shelf {skuRoom.shelf} · Bin {skuRoom.bin}</span> : null}
+                          </> : null}
+                          <button type="button" className="sp-stock-control sp-catalog-details-button"
+                            aria-expanded={openDetailsFor === row.id} aria-controls={openDetailsFor === row.id ? `catalog-details-${row.id}` : undefined}
+                            onClick={() => setOpenDetailsFor((current) => current === row.id ? null : row.id)}>
+                            {openDetailsFor === row.id ? "Hide details" : "Details"}
+                          </button>
+                        </div>
                       )}
                     </td>
 
-                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td data-column="secondary" data-edit-label="Category" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {isEditing ? (
                         <input
                           value={draft?.category ?? ""}
@@ -1673,15 +1691,21 @@ export default function ItemsTableClient({
                       )}
                     </td>
 
-                    <td className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 800 }}>
-                      {oh === null ? "—" : oh.toLocaleString()}
+                    <td data-column="stock" data-edit-label="On hand" className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 800 }}>
+                      {compact ? (
+                        <div className="sp-catalog-stock-info">
+                          <strong>{oh === null ? "—" : oh.toLocaleString()} <small>on hand</small></strong>
+                          <span className="sp-stock-badge" data-tone={catalogStockState(row).tone}>{catalogStockState(row).label}</span>
+                          <small>Min {keep(row) ?? "—"}</small>
+                        </div>
+                      ) : (oh === null ? "—" : oh.toLocaleString())}
                     </td>
 
-                    <td className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 800 }}>
+                    <td data-column="secondary" data-edit-label="Suggested minimum" className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap", fontWeight: 800 }}>
                       {suggested === null ? "—" : suggested.toLocaleString()}
                     </td>
 
-                    <td className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td data-column="cost" data-edit-label="Cost" className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {isEditing ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                           <input
@@ -1699,11 +1723,11 @@ export default function ItemsTableClient({
                           {errors.cost ? <span style={{ fontSize: 12, color: danger }}>{errors.cost}</span> : null}
                         </div>
                       ) : (
-                        row.cost ?? ""
+                        compact ? <><small className="sp-catalog-cost-label">Cost</small>{row.cost === null ? "—" : `$${row.cost}`}</> : (row.cost ?? "")
                       )}
                     </td>
 
-                    <td className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td data-column="secondary" data-edit-label="Price" className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {isEditing ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                           <input
@@ -1734,7 +1758,7 @@ export default function ItemsTableClient({
                       )}
                     </td>
 
-                    <td className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td data-column="secondary" data-edit-label="Taxable" className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {isEditing ? (
                         <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <input
@@ -1751,7 +1775,7 @@ export default function ItemsTableClient({
                       )}
                     </td>
 
-                    <td className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
+                    <td data-column="secondary" data-edit-label="Active" className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap" }}>
                       {isEditing ? (
                         <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <input
@@ -1768,12 +1792,12 @@ export default function ItemsTableClient({
                       )}
                     </td>
 
-                    <td className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap", fontSize: 12, opacity: 0.85 }}>
+                    <td data-column="secondary" data-edit-label="Updated" className="items-nowrap" style={{ padding: 10, whiteSpace: "nowrap", fontSize: 12, opacity: 0.85 }}>
                       {new Date(row.updatedAt).toLocaleString()}
                     </td>
 
                     {canEdit ? (
-                      <td
+                      <td data-column="actions"
                         style={{
                           padding: 10,
                           whiteSpace: "nowrap",
@@ -2092,13 +2116,14 @@ export default function ItemsTableClient({
                   </tr>
 
                   {/* Detail row */}
-                  <tr
+                  {isEditing || openDetailsFor === row.id ? (
+                  <tr id={`catalog-details-${row.id}`} className="sp-catalog-detail-row" data-current-editor={isEditing ? "" : undefined}
                     style={{
                       borderBottom: "1px solid var(--border)",
                       background: isCreated ? surface2 : "transparent",
                     }}
                   >
-                    <td colSpan={COLS} style={{ padding: "0 10px 10px 54px" }}>
+                    <td colSpan={COLS} style={{ padding: compact ? "8px 14px 14px" : "0 10px 10px 54px" }}>
                       {isEditing ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                           <div style={{ display: "grid", gap: 6 }}>
@@ -2394,6 +2419,7 @@ export default function ItemsTableClient({
                       )}
                     </td>
                   </tr>
+                  ) : null}
                 </Fragment>
               );
             })}

@@ -1,3 +1,4 @@
+import { PreservingMinQtyForm, RestoreMinQtyScroll } from "./PreservingMinQtyForm";
 import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import { buildInventorySearchWhere } from "@/app/lib/inventory-search";
 import Link from "next/link";
@@ -27,7 +28,12 @@ type SearchParams = {
   q?: string;
   ok?: string;
   error?: string;
+  restore?: string;
 };
+
+function restoreToken(value: unknown): string | undefined {
+  return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+}
 
 function qs(params: Record<string, string | undefined>) {
   const search = new URLSearchParams();
@@ -90,6 +96,7 @@ export default async function MinQtyDifferencesReportPage({
     "use server";
 
     const qBack = String(formData.get("q") ?? "").trim();
+    const restore = restoreToken(formData.get("restoreScroll"));
     const itemId = String(formData.get("itemId") ?? "").trim();
 
     try {
@@ -112,6 +119,7 @@ export default async function MinQtyDifferencesReportPage({
       redirect(
         `/admin/reports/min-qty-differences${qs({
           q: qBack || undefined,
+          restore,
           ok: message,
         })}`
       );
@@ -121,6 +129,7 @@ export default async function MinQtyDifferencesReportPage({
       redirect(
         `/admin/reports/min-qty-differences${qs({
           q: qBack || undefined,
+          restore,
           error: message,
         })}`
       );
@@ -131,6 +140,7 @@ export default async function MinQtyDifferencesReportPage({
     "use server";
 
     const qBack = String(formData.get("q") ?? "").trim();
+    const restore = restoreToken(formData.get("restoreScroll"));
     const itemIds = Array.from(
       new Set(
         formData
@@ -162,6 +172,7 @@ export default async function MinQtyDifferencesReportPage({
       redirect(
         `/admin/reports/min-qty-differences${qs({
           q: qBack || undefined,
+          restore,
           ok: message,
         })}`
       );
@@ -171,6 +182,7 @@ export default async function MinQtyDifferencesReportPage({
       redirect(
         `/admin/reports/min-qty-differences${qs({
           q: qBack || undefined,
+          restore,
           error: message,
         })}`
       );
@@ -181,6 +193,7 @@ export default async function MinQtyDifferencesReportPage({
     "use server";
 
     const qBack = String(formData.get("q") ?? "").trim();
+    const restore = restoreToken(formData.get("restoreScroll"));
     const itemId = String(formData.get("itemId") ?? "").trim();
 
     try {
@@ -189,7 +202,7 @@ export default async function MinQtyDifferencesReportPage({
       if (!canEdit) throw new Error("Forbidden");
       if (!itemId) throw new Error("Missing item id.");
 
-      const useAutomatic = String(formData.get("mode") ?? "") === "automatic";
+      const useAutomatic = (formData.get("mode") ?? formData.get("submitIntent")) === "automatic";
       let suggestedMinQtyOverride: number | null = null;
 
       if (!useAutomatic) {
@@ -214,6 +227,7 @@ export default async function MinQtyDifferencesReportPage({
       redirect(
         `/admin/reports/min-qty-differences${qs({
           q: qBack || undefined,
+          restore,
           ok: useAutomatic ? "Suggested min qty returned to automatic calculation." : "Suggested min qty override saved.",
         })}`
       );
@@ -223,6 +237,7 @@ export default async function MinQtyDifferencesReportPage({
       redirect(
         `/admin/reports/min-qty-differences${qs({
           q: qBack || undefined,
+          restore,
           error: message,
         })}`
       );
@@ -233,6 +248,7 @@ export default async function MinQtyDifferencesReportPage({
     "use server";
 
     const qBack = String(formData.get("q") ?? "").trim();
+    const restore = restoreToken(formData.get("restoreScroll"));
 
     try {
       const { perms } = await requireReportView();
@@ -257,13 +273,14 @@ export default async function MinQtyDifferencesReportPage({
       redirect(
         `/admin/reports/min-qty-differences${qs({
           q: qBack || undefined,
+          restore,
           ok: `Suggested Min Qty forecast changed to ${formatMinQtyForecastWindow(forecastMonths)}.`,
         })}`
       );
     } catch (error: unknown) {
       if (isNextRedirectError(error)) throw error;
       const message = error instanceof Error ? error.message : "Failed to update forecast months.";
-      redirect(`/admin/reports/min-qty-differences${qs({ q: qBack || undefined, error: message })}`);
+      redirect(`/admin/reports/min-qty-differences${qs({ q: qBack || undefined, restore, error: message })}`);
     }
   }
 
@@ -373,7 +390,7 @@ export default async function MinQtyDifferencesReportPage({
             Active items where the current minimum quantity does not match the suggested stock for the next {forecastLabel}, based on full usage history.
           </p>
 
-          <form
+          <PreservingMinQtyForm
             action={updateForecastMonthsAction}
             style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}
           >
@@ -417,7 +434,7 @@ export default async function MinQtyDifferencesReportPage({
               </button>
             ) : null}
             <span style={{ paddingBottom: 10, fontSize: 12, opacity: 0.72 }}>Applies app-wide</span>
-          </form>
+          </PreservingMinQtyForm>
 
           <form method="get" style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <LiveInventorySearchField
@@ -468,8 +485,10 @@ export default async function MinQtyDifferencesReportPage({
           </form>
         </section>
 
+        <RestoreMinQtyScroll token={restoreToken(sp.restore) ?? ""} />
+
         {okMsg ? (
-          <div
+          <div role="status"
             style={{
               marginTop: 12,
               padding: 12,
@@ -520,7 +539,7 @@ export default async function MinQtyDifferencesReportPage({
               justifyContent: "flex-end",
             }}
           >
-            <form action={applyAllSuggestedMinAction} style={{ display: "contents" }}>
+            <PreservingMinQtyForm action={applyAllSuggestedMinAction} style={{ display: "contents" }}>
               <input type="hidden" name="q" value={query} />
               {rows.map((row) => (
                 <input key={row.id} type="hidden" name="itemIds" value={row.id} />
@@ -539,7 +558,7 @@ export default async function MinQtyDifferencesReportPage({
               >
                 Copy {forecastLabel} Suggested Min Qty for All Report Items
               </button>
-            </form>
+            </PreservingMinQtyForm>
           </section>
         ) : null}
 
@@ -549,7 +568,7 @@ export default async function MinQtyDifferencesReportPage({
               {query ? "No items match your search." : `All active items already match the ${forecastLabel} suggested minimum.`}
             </div>
           ) : (
-            <div data-report-scroll role="region" aria-label="Minimum quantity differences table" tabIndex={0} style={{ overflowX: "auto" }}>
+            <div data-report-scroll data-min-qty-scroll role="region" aria-label="Minimum quantity differences table" tabIndex={0} style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "auto", minWidth: 1320 }}>
                 <thead>
                   <tr>
@@ -586,7 +605,7 @@ export default async function MinQtyDifferencesReportPage({
                   {rows.map((row) => {
                     const itemUrl = normalizeExternalUrl(row.webUrl);
                     return (
-                      <tr key={row.id} style={{ borderBottom: border }}>
+                      <tr key={row.id} id={`min-qty-${row.id}`} data-min-qty-row style={{ borderBottom: border }}>
                         <td style={{ padding: 10, verticalAlign: "top" }}>
                           <div style={{ fontWeight: 800 }}>{row.name}</div>
                           <div style={{ marginTop: 4, fontSize: 12, opacity: 0.78 }}>
@@ -608,7 +627,7 @@ export default async function MinQtyDifferencesReportPage({
                         <td style={{ padding: 10, verticalAlign: "top" }}>{row.minQty}</td>
                         <td style={{ padding: 10, verticalAlign: "top" }}>
                           {canEdit ? (
-                            <form action={updateSuggestedMinAction} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                            <PreservingMinQtyForm action={updateSuggestedMinAction} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                               <input type="hidden" name="itemId" value={row.id} />
                               <input type="hidden" name="q" value={query} />
                               <input
@@ -668,7 +687,7 @@ export default async function MinQtyDifferencesReportPage({
                                   ? `Manual override · Automatic: ${row.calculatedSuggestedMinQty}`
                                   : "Automatic calculation"}
                               </span>
-                            </form>
+                            </PreservingMinQtyForm>
                           ) : (
                             <>
                               <strong>{row.suggestedMinQty}</strong>
@@ -712,7 +731,7 @@ export default async function MinQtyDifferencesReportPage({
                           }}
                         >
                           {canEdit ? (
-                            <form action={applySuggestedMinAction}>
+                            <PreservingMinQtyForm action={applySuggestedMinAction}>
                               <input type="hidden" name="itemId" value={row.id} />
                               <input type="hidden" name="q" value={query} />
                               <button
@@ -730,7 +749,7 @@ export default async function MinQtyDifferencesReportPage({
                               >
                                 Copy {forecastLabel} Suggested Min Qty
                               </button>
-                            </form>
+                            </PreservingMinQtyForm>
                           ) : (
                             <span style={{ opacity: 0.65 }}>View only</span>
                           )}

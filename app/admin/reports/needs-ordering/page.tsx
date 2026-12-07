@@ -522,7 +522,7 @@ export default async function NeedsOrderingReportPage({
   );
 
   return (
-    <main style={{ padding: 16 }}>
+    <main className="sp-needs-ordering" style={{ padding: 16 }}>
       <div style={{ padding: 16, maxWidth: 1300, margin: "0 auto", color: "var(--foreground)" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <h1 className="sp-route-title" style={{ fontSize: 26, fontWeight: 900, margin: 0 }}>Report: Needs Ordering</h1>
@@ -860,12 +860,13 @@ export default async function NeedsOrderingReportPage({
                       <span>{group.supplier} ({group.items.length})</span>
                       <span style={{ whiteSpace: "nowrap" }}>Subtotal: {money(group.subtotal)}</span>
                     </summary>
-                    <div data-report-scroll role="region" aria-label="Supplier order items table" tabIndex={0} style={{ overflowX: "auto" }}>
-                      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-                        <thead>
-                          <tr>
+                    <div className="sp-needs-ordering-table" data-report-scroll role="region" aria-label="Supplier order items table" tabIndex={0} style={{ overflowX: "auto" }}>
+                      <table role="table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                        <thead role="rowgroup">
+                          <tr role="row">
                             {["SKU", "Item", "Web", "On Hand", "Pending Orders", "Available", "Min", "Short By", "Status", "Ignore"].map((h) => (
                               <th
+                                role="columnheader" scope="col"
                                 key={h}
                                 style={{
                                   textAlign: "left",
@@ -880,7 +881,7 @@ export default async function NeedsOrderingReportPage({
                             ))}
                           </tr>
                         </thead>
-                        <tbody>
+                        <tbody role="rowgroup">
                           {group.items.map((row) => {
                             const itemUrl = normalizeExternalUrl(row.webUrl);
                             const highlight =
@@ -898,6 +899,7 @@ export default async function NeedsOrderingReportPage({
 
                             return (
                               <tr
+                                role="row"
                                 key={row.id}
                                 style={{
                                   borderBottom: `1px solid ${borderTint}`,
@@ -905,13 +907,13 @@ export default async function NeedsOrderingReportPage({
                                   opacity: row.reorderIgnored ? 0.62 : 1,
                                 }}
                               >
-                              <td style={{ padding: 10, fontWeight: 800, wordBreak: "break-word" }}>{row.sku}</td>
-                              <td style={{ padding: 10 }}>
+                              <td role="cell" data-ordering-field="SKU" data-ordering-wide style={{ padding: 10, fontWeight: 800, wordBreak: "break-word" }}>{row.sku}</td>
+                              <td role="cell" data-ordering-field="Item" data-ordering-wide style={{ padding: 10 }}>
                                 <div style={{ fontWeight: 700 }}>{row.name}</div>
                                 <div style={{ fontSize: 12, opacity: 0.82 }}>{row.partNumber || "—"}</div>
                                 <div style={{ fontSize: 12, opacity: 0.82 }}>{row.manufacturer || ""}</div>
                               </td>
-                              <td style={{ padding: 10 }}>
+                              <td role="cell" data-ordering-field="Links" data-ordering-wide style={{ padding: 10 }}>
                                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                                   <Link
                                     href={`/admin/price-lookup?partNumber=${encodeURIComponent(String(row.partNumber || row.sku || "").trim())}`}
@@ -953,16 +955,16 @@ export default async function NeedsOrderingReportPage({
                                   )}
                                 </div>
                               </td>
-                              <td style={{ padding: 10 }}>{row.onHandQty}</td>
-                              <td style={{ padding: 10 }}>{row.pendingOrderedQty}</td>
-                              <td style={{ padding: 10 }}>{row.available}</td>
-                              <td style={{ padding: 10 }}>{row.minQty}</td>
-                              <td style={{ padding: 10, fontWeight: 900 }}>{row.shortBy}</td>
-                              <td style={{ padding: 10 }}>
+                              <td role="cell" data-ordering-field="On hand" style={{ padding: 10 }}>{row.onHandQty}</td>
+                              <td role="cell" data-ordering-field="Pending orders" style={{ padding: 10 }}>{row.pendingOrderedQty}</td>
+                              <td role="cell" data-ordering-field="Available" style={{ padding: 10 }}>{row.available}</td>
+                              <td role="cell" data-ordering-field="Minimum" style={{ padding: 10 }}>{row.minQty}</td>
+                              <td role="cell" data-ordering-field="Short by" style={{ padding: 10, fontWeight: 900 }}>{row.shortBy}</td>
+                              <td role="cell" data-ordering-field="Status" data-ordering-wide style={{ padding: 10 }}>
                                 {row.priority === "blue" && !row.reorderIgnored ? "Tech Requested" : row.statusText}
                                 <OrderFlagList flags={row.techRequestFlags} canEdit={canEdit} dismissAction={dismissFlagAction} returnQuery={flagReturnQuery} />
                               </td>
-                              <td style={{ padding: 10 }}>
+                              <td role="cell" data-ordering-field="Manage item" data-ordering-wide style={{ padding: 10 }}>
                                 {canEdit ? (
                                   <form action={setIgnoredAction}>
                                     <input type="hidden" name="itemId" value={row.id} />
@@ -1046,10 +1048,10 @@ export default async function NeedsOrderingReportPage({
             )}
           </section>
         ) : (
-          <div data-report-scroll role="region" aria-label="Items needing order table" tabIndex={0} style={{ marginTop: 12, border: "1px solid rgba(128,128,128,0.25)", borderRadius: 10, overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-            <thead>
-              <tr>
+          <div className="sp-needs-ordering-table sp-needs-ordering-table-main" data-report-scroll role="region" aria-label="Items needing order table" tabIndex={0} style={{ marginTop: 12, border: "1px solid rgba(128,128,128,0.25)", borderRadius: 10, overflow: "hidden" }}>
+            <table role="table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+            <thead role="rowgroup">
+              <tr role="row">
                 {[
                   "SKU",
                   "Item",
@@ -1064,6 +1066,7 @@ export default async function NeedsOrderingReportPage({
                   "Ignore",
                 ].map((h) => (
                   <th
+                    role="columnheader" scope="col"
                     key={h}
                     style={{
                       textAlign: "left",
@@ -1079,7 +1082,7 @@ export default async function NeedsOrderingReportPage({
               </tr>
             </thead>
 
-            <tbody>
+            <tbody role="rowgroup">
               {needsOrdering.map((row) => {
                 const itemUrl = normalizeExternalUrl(row.webUrl);
                 const highlight =
@@ -1096,6 +1099,7 @@ export default async function NeedsOrderingReportPage({
                     : "rgba(245,158,11,0.24)";
                 return (
                   <tr
+                    role="row"
                     key={row.id}
                     style={{
                       borderBottom: `1px solid ${borderTint}`,
@@ -1103,16 +1107,16 @@ export default async function NeedsOrderingReportPage({
                       opacity: row.reorderIgnored ? 0.62 : 1,
                     }}
                   >
-                  <td style={{ padding: 10, fontWeight: 800, wordBreak: "break-word" }}>{row.sku}</td>
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-ordering-field="SKU" data-ordering-wide style={{ padding: 10, fontWeight: 800, wordBreak: "break-word" }}>{row.sku}</td>
+                  <td role="cell" data-ordering-field="Item" data-ordering-wide style={{ padding: 10 }}>
                     <div style={{ fontWeight: 700 }}>{row.name}</div>
                     <div style={{ fontSize: 12, opacity: 0.82 }}>{row.partNumber || "—"}</div>
                   </td>
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-ordering-field="Supplier" data-ordering-wide style={{ padding: 10 }}>
                     <div>{row.orderFrom || "—"}</div>
                     <div style={{ fontSize: 12, opacity: 0.82 }}>{row.manufacturer || ""}</div>
                   </td>
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-ordering-field="Links" data-ordering-wide style={{ padding: 10 }}>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <Link
                         href={`/admin/price-lookup?partNumber=${encodeURIComponent(String(row.partNumber || row.sku || "").trim())}`}
@@ -1154,16 +1158,16 @@ export default async function NeedsOrderingReportPage({
                       )}
                     </div>
                   </td>
-                  <td style={{ padding: 10 }}>{row.onHandQty}</td>
-                  <td style={{ padding: 10 }}>{row.pendingOrderedQty}</td>
-                  <td style={{ padding: 10 }}>{row.available}</td>
-                  <td style={{ padding: 10 }}>{row.minQty}</td>
-                  <td style={{ padding: 10, fontWeight: 900 }}>{row.shortBy}</td>
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-ordering-field="On hand" style={{ padding: 10 }}>{row.onHandQty}</td>
+                  <td role="cell" data-ordering-field="Pending orders" style={{ padding: 10 }}>{row.pendingOrderedQty}</td>
+                  <td role="cell" data-ordering-field="Available" style={{ padding: 10 }}>{row.available}</td>
+                  <td role="cell" data-ordering-field="Minimum" style={{ padding: 10 }}>{row.minQty}</td>
+                  <td role="cell" data-ordering-field="Short by" style={{ padding: 10, fontWeight: 900 }}>{row.shortBy}</td>
+                  <td role="cell" data-ordering-field="Status" data-ordering-wide style={{ padding: 10 }}>
                     {row.priority === "blue" && !row.reorderIgnored ? "Tech Requested" : row.statusText}
                     <OrderFlagList flags={row.techRequestFlags} canEdit={canEdit} dismissAction={dismissFlagAction} returnQuery={flagReturnQuery} />
                   </td>
-                  <td style={{ padding: 10 }}>
+                  <td role="cell" data-ordering-field="Manage item" data-ordering-wide style={{ padding: 10 }}>
                     {canEdit ? (
                       <form action={setIgnoredAction}>
                         <input type="hidden" name="itemId" value={row.id} />
@@ -1212,8 +1216,8 @@ export default async function NeedsOrderingReportPage({
               })}
 
               {needsOrdering.length === 0 ? (
-                <tr>
-                  <td colSpan={11} style={{ padding: 14, opacity: 0.8 }}>
+                <tr role="row">
+                  <td role="cell" colSpan={11} style={{ padding: 14, opacity: 0.8 }}>
                     No items currently need ordering for your filters.
                   </td>
                 </tr>

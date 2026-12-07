@@ -115,7 +115,7 @@ async function main() {
           if (url.searchParams.get("q") === "slow") await new Promise((resolve) => setTimeout(resolve, 1100));
           return route.fulfill({ json: result });
         }
-        return route.fulfill({ contentType: "text/html", body: '<!doctype html><meta name="viewport" content="width=device-width"><div id="fixture"></div><script src="/fixture.js"></script>' });
+        return route.fulfill({ contentType: "text/html", body: '<!doctype html><meta name="viewport" content="width=device-width"><style>'+fs.readFileSync("app/globals.css","utf8")+'</style><div id="fixture"></div><script src="/fixture.js"></script>' });
       } catch (error) {
         errors.push(String(error));
         return route.fulfill({ status: 500 });
@@ -126,6 +126,15 @@ async function main() {
     const table = page.getByRole("table");
     const count = (value) => page.getByRole("status").getByText(value, { exact: false }).waitFor();
     await count("29 results • page 2");
+    const firstRow = page.locator("tr[data-catalog-row]").first();
+    await firstRow.getByRole("button", { name: "Details", exact: true }).click();
+    await page.locator(".sp-catalog-detail-row").waitFor({ state: "visible" });
+    await firstRow.getByRole("button", { name: "Hide details" }).click();
+    assert.equal(await page.locator(".sp-catalog-detail-row").count(), 0);
+    await page.getByRole("button", { name: "Full table" }).click();
+    await table.getByRole("columnheader", { name: "Taxable" }).waitFor();
+    await page.getByRole("button", { name: "Compact view" }).click();
+    assert.equal(await table.getByRole("columnheader", { name: "Taxable" }).isVisible(), false);
     assert.equal(await table.getByText("Element for Oven", { exact: true }).count(), 0);
     await input.pressSequentially("369", { delay: 25 });
     await count("4 results • page 1");
@@ -162,6 +171,13 @@ async function main() {
     await page.getByRole("button", { name: "Clear", exact: true }).click();
     await count("29 results • page 1");
     assert.equal(new URL(page.url()).searchParams.has("q"), false);
+    await page.setViewportSize({ width: 360, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await page.getByRole("button", { name: "Actions", exact: true }).first().click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await input.fill("does not exist in catalog");
     await count("0 results • page 1");
     await table.getByText("No results.", { exact: true }).waitFor();

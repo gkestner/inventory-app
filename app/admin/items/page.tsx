@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/app/lib/prisma";
 import { authOptions } from "@/app/lib/auth";
 import { getInventoryDemandRecommendations } from "@/app/lib/inventory-demand";
+import { catalogStockFilter, matchesCatalogStock } from "@/app/lib/catalog-stock";
 import { buildInventorySearchWhere } from "@/app/lib/inventory-search";
 import ItemsTableClient from "./ItemsTableClient";
 import { Permission, Prisma } from "@prisma/client";
@@ -26,6 +27,7 @@ type SearchParams = {
   sort?: string | string[];
   dir?: string | string[];
   recommendation?: string | string[];
+  stock?: string | string[];
 };
 
 type SortKey =
@@ -227,15 +229,18 @@ export default async function AdminItemsPage({
 
   const sp = await searchParams;
 
-  const page = toInt(first(sp.page), 1);
+  const requestedPage = toInt(first(sp.page), 1);
   const perPage = Math.min(200, toInt(first(sp.perPage), 25));
   const qRaw = (first(sp.q) ?? "").trim();
   const createdSku = (first(sp.createdSku) ?? "").trim() || null;
   const errMsg = (first(sp.error) ?? "").trim() || null;
   const activeFilter = parseActiveFilter(first(sp.active));
+  const stockFilter = catalogStockFilter(first(sp.stock));
+  const canViewOrderReport = perms.allowAll || hasAnyPermission(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
   const sort = parseSortKey(first(sp.sort));
   const dir = parseSortDir(first(sp.dir));
   const recommendationFilter = parseRecommendationFilter(first(sp.recommendation));
+  const filtersActive = activeFilter !== null || stockFilter !== "all" || sort !== "updatedAt" || dir !== "desc" || recommendationFilter !== "all" || perPage !== 25;
 
   const where = buildInventorySearchWhere(qRaw, activeFilter);
 
@@ -385,7 +390,7 @@ export default async function AdminItemsPage({
     }
   }
 
-  const allItems = await prisma.item.findMany({
+  const matchingItems = await prisma.item.findMany({
     where,
     select: {
       id: true,
@@ -414,6 +419,7 @@ export default async function AdminItemsPage({
     },
   });
 
+  const allItems = matchingItems.filter((item) => matchesCatalogStock(item, stockFilter));
   const recommendations = allItems.length
     ? await getInventoryDemandRecommendations({
         itemIds: allItems.map((item) => item.id),
@@ -505,6 +511,7 @@ export default async function AdminItemsPage({
   });
 
   const total = sortedItems.length;
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / perPage)));
   const skip = (page - 1) * perPage;
   const items = sortedItems.slice(skip, skip + perPage);
 
@@ -566,7 +573,7 @@ export default async function AdminItemsPage({
   };
 
   return (
-    <main className="office-items" style={shell}>
+    <main className="office-items sp-stock-workspace" style={shell}>
       <style>{`
         .office-items .item-create-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)) !important; }
         @media (max-width: 600px) {
@@ -574,10 +581,16 @@ export default async function AdminItemsPage({
           .office-items .item-filter-buttons { grid-column: 1 / -1; margin-left: 0 !important; flex-wrap: wrap; }
         }
       `}</style>
-      <header className="sp-module-title" style={{ display: "grid", gap: 6, marginBottom: 12 }}>
-        <h1 style={{ margin: 0, fontSize: "clamp(24px, 3.8vw, 32px)" }}>Items</h1>
-        <p className="sp-module-description" style={{ margin: 0 }}>Find a part by name or number. Use filters for active and archived items.</p>
-        <a href="#item-results" style={{ ...btn, display: "inline-flex", alignItems: "center", width: "fit-content" }}>Go to item search</a>
+      <header className="sp-stock-header">
+        <div>
+          <span className="sp-stock-kicker">Office · Parts &amp; supplies</span>
+          <h1>Item Catalog</h1>
+          <p>Search parts, check shelf locations and manage item records.</p>
+        </div>
+        <nav className="sp-stock-links" aria-label="Catalog shortcuts">
+          <a href="/inventory" className="sp-stock-control">Stock Lookup</a>
+          {canViewOrderReport ? <a href="/admin/reports/needs-ordering" className="sp-stock-control">Needs Ordering</a> : null}
+        </nav>
       </header>
 
       {errMsg ? (
@@ -594,6 +607,9 @@ export default async function AdminItemsPage({
         </div>
       ) : null}
 
+      <div className="sp-catalog-controls">
+      <details className="sp-stock-filter">
+        <summary>Filters &amp; sort{filtersActive ? " (in use)" : ""}</summary>
       <form className="item-filter" id="item-catalog-filters"
         aria-label="Item filters"
         method="GET"
@@ -613,6 +629,15 @@ export default async function AdminItemsPage({
             <option value="all">All</option>
             <option value="true">Active</option>
             <option value="false">Archived</option>
+          </select>
+        </label>
+
+        <label style={label}>
+          Stock level
+          <select name="stock" defaultValue={stockFilter} style={field}>
+            <option value="all">All stock</option>
+            <option value="out">Out of stock / check count</option>
+            <option value="low">Below minimum</option>
           </select>
         </label>
 
@@ -673,29 +698,12 @@ export default async function AdminItemsPage({
           </a>
         </div>
       </form>
+      </details>
 
       {/* ✅ Create Item (collapsed until clicked) */}
       {canEditItems ? (
-      <details style={{ marginBottom: 12 }}>
-        <summary
-          style={{
-            cursor: "pointer",
-            userSelect: "none",
-            fontWeight: 900,
-            padding: 12,
-            border: "1px solid rgba(128,128,128,0.25)",
-            borderRadius: 12,
-            background: "var(--background)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-            color: "var(--foreground)",
-          }}
-        >
-          <span>Create Item</span>
-          <span style={{ fontSize: 12, opacity: 0.75 }}>Click to expand</span>
-        </summary>
+      <details>
+        <summary>Add item</summary>
 
         <div style={{ ...card, marginTop: 10 }}>
           <form action={createItemAction} style={{ display: "grid", gap: 12 }}>
@@ -819,11 +827,8 @@ export default async function AdminItemsPage({
           </form>
         </div>
       </details>
-      ) : (
-        <div style={{ ...card, marginBottom: 12, opacity: 0.82 }}>
-          You have view-only access to items. Edit permissions are required to create items.
-        </div>
-      )}
+      ) : null}
+      </div>
 
       <section id="item-results" aria-label="Search item catalog" tabIndex={-1}>
       <ItemsTableClient

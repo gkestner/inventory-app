@@ -7,7 +7,9 @@ import { redirect } from "next/navigation";
 import LiveInventorySearchField from "@/app/components/LiveInventorySearchField";
 import { authOptions } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
-import { loadUserPermissions } from "@/app/lib/permissions";
+import { Permission } from "@prisma/client";
+import { catalogStockFilter, catalogStockState, matchesCatalogStock } from "@/app/lib/catalog-stock";
+import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
 import { canOpenOfficeInventory, canViewMaintenanceInventory, maintenanceInventoryHref } from "@/app/lib/maintenance-inventory";
 import { buildInventorySearchWhere, inventoryParam, inventoryCommentRedirect } from "@/app/lib/inventory-search";
 import { getInventoryDemandRecommendations } from "@/app/lib/inventory-demand";
@@ -133,7 +135,7 @@ function buildHref(values: Record<string, string | undefined>) {
   return qs ? `/inventory?${qs}` : "/inventory";
 }
 
-async function requireOfficeInventory(searchQuery = ""): Promise<InventorySession> {
+async function requireOfficeInventory(searchQuery = "") {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
 
@@ -142,7 +144,7 @@ async function requireOfficeInventory(searchQuery = ""): Promise<InventorySessio
     redirect(canViewMaintenanceInventory(perms) ? maintenanceInventoryHref(searchQuery) : "/");
   }
 
-  return session as InventorySession;
+  return { session: session as InventorySession, perms };
 }
 
 async function listInventoryComments(itemIds: string[], userId: string): Promise<InventoryCommentRow[]> {
@@ -161,7 +163,8 @@ async function listInventoryComments(itemIds: string[], userId: string): Promise
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const values = (await searchParams) ?? {};
-  const session = await requireOfficeInventory((inventoryParam(values.q) ?? "").trim().slice(0, 120));
+  const { session, perms } = await requireOfficeInventory((inventoryParam(values.q) ?? "").trim().slice(0, 120));
+  const canViewOrderReport = perms.allowAll || hasAnyPermission(perms, [Permission.ADMIN_VIEW_ITEMS, Permission.ADMIN_EDIT_ITEMS]);
   const email = String(session?.user?.email ?? "").trim().toLowerCase();
   const me = email
     ? await prisma.user.findUnique({ where: { email }, select: { id: true, active: true } })
@@ -172,13 +175,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const qRaw = (sp.q ?? "").trim().slice(0, 120);
   const commentStatus = sp.commentStatus;
   const activeFilter = parseActiveFilter(sp.active);
+  const stockFilter = catalogStockFilter(sp.stock);
   const sort = parseSortKey(sp.sort);
   const dir = parseSortDir(sp.dir);
   const recommendationFilter = parseRecommendationFilter(sp.recommendation);
   const page = toInt(sp.page, 1);
   const perPage = Math.min(200, toInt(sp.perPage, 25));
 
-  const allItems = await prisma.item.findMany({
+  const matchingItems = await prisma.item.findMany({
     where: buildInventorySearchWhere(qRaw, activeFilter),
     select: {
       id: true,
@@ -187,6 +191,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       vendor: true,
       name: true,
       category: true,
+      manufacturer: true,
+      orderFrom: true,
       cost: true,
       price: true,
       taxable: true,
@@ -197,6 +203,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     },
   });
 
+  const allItems = matchingItems.filter((item) => matchesCatalogStock(item, stockFilter));
   const recommendations = allItems.length ? await getInventoryDemandRecommendations({
     itemIds: allItems.map((item) => item.id),
     includeInactive: true,
@@ -289,7 +296,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   async function saveItemCommentAction(formData: FormData) {
     "use server";
 
-    const session = await requireOfficeInventory();
+    const { session } = await requireOfficeInventory();
     const email = String(session?.user?.email ?? "").trim().toLowerCase();
     const me = email
       ? await prisma.user.findUnique({ where: { email }, select: { id: true, active: true } })
@@ -349,6 +356,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const currentHref = buildHref({
     q: qRaw || undefined,
     active: activeFilter === null ? undefined : String(activeFilter),
+    stock: stockFilter === "all" ? undefined : stockFilter,
     sort,
     dir,
     recommendation: recommendationFilter === "all" ? undefined : recommendationFilter,
@@ -364,11 +372,13 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const field: CSSProperties = { width: "100%", minWidth: 0, boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border, background: surface, color: fg, minHeight: 48, fontSize: 16 };
   const btn: CSSProperties = { minHeight: 48, fontSize: 16, boxSizing: "border-box", padding: "10px 14px", borderRadius: 10, border, background: surface, color: fg, fontWeight: 900, textDecoration: "none", whiteSpace: "nowrap" };
   const smallBtn: CSSProperties = { ...btn, padding: "8px 12px" };
-  const tabletCard: CSSProperties = { border, borderRadius: 14, padding: 14, background: surface, color: fg, display: "grid", gap: 12 };
-  const tabletMetricGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10 };
-  const tabletMetricCard: CSSProperties = { border, borderRadius: 12, padding: "10px 12px", background: "rgba(255,255,255,0.03)", display: "grid", gap: 4 };
-  const tabletMetaGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 };
-  const tabletMetaCard: CSSProperties = { border, borderRadius: 12, padding: "10px 12px", background: "rgba(255,255,255,0.03)", display: "grid", gap: 4 };
+  const currentParams = Object.fromEntries(new URLSearchParams(currentHref.split("?")[1]));
+  const viewLinks = [
+    { label: "All stock", stock: undefined, active: undefined, selected: stockFilter === "all" && activeFilter === null },
+    { label: "Out of stock", stock: "out", active: "true", selected: stockFilter === "out" && activeFilter !== false },
+    { label: "Below minimum", stock: "low", active: "true", selected: stockFilter === "low" && activeFilter !== false },
+    { label: "Archived", stock: undefined, active: "false", selected: stockFilter === "all" && activeFilter === false },
+  ];
 
   function renderCommentForm(itemId: string, itemName: string, comment: InventoryCommentRow | undefined, compact = false) {
     return (
@@ -393,93 +403,19 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   }
 
   return (
-    <main className="inventory-page" style={{ padding: 16 }}>
-      <style>{`
-        .inventory-shell {
-          width: 100%;
-          max-width: 1400px;
-          margin: 0 auto;
-          display: grid;
-          gap: 12px;
-        }
-
-        .inventory-header {
-          display: flex;
-          gap: 10px;
-          align-items: center;
-          flex-wrap: wrap;
-        }
-
-        .inventory-search-row, .inventory-advanced-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: end; }
-        .inventory-search-row { grid-template-columns: minmax(0, 1fr) auto auto; }
-        .inventory-primary { background: #075766 !important; color: #fff !important; border-color: #075766 !important; }
-        .inventory-page :is(input, select, textarea, button, a, summary):focus-visible { outline: 3px solid var(--foreground); outline-offset: 3px; }
-        .inventory-page summary { min-height: 48px; padding-block: 12px; box-sizing: border-box; cursor: pointer; font-size: 16px; font-weight: 800; }
-        .inventory-card-list article { overflow-wrap: anywhere; }
-        .inventory-table-view {
-          display: block;
-        }
-
-        .inventory-card-list {
-          display: none;
-        }
-
-        .inventory-pagination {
-          display: flex;
-          gap: 10px;
-          justify-content: flex-end;
-        }
-
-        @media (max-width: 1100px) {
-          .inventory-table-view {
-            display: none;
-          }
-
-          .inventory-card-list {
-            display: grid;
-            gap: 12px;
-            padding: 12px;
-          }
-
-          .inventory-pagination {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            justify-content: stretch !important;
-          }
-
-          .inventory-pagination > a {
-            text-align: center;
-            justify-content: center;
-          }
-        }
-
-        @media (max-width: 760px) {
-          .inventory-search-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-          .inventory-search-row > label { grid-column: 1 / -1; }
-          .inventory-header-home {
-            width: 100%;
-            margin-left: 0 !important;
-          }
-
-          .inventory-card-head {
-            flex-direction: column;
-            align-items: flex-start !important;
-          }
-
-          .inventory-card-meta {
-            grid-template-columns: minmax(0, 1fr) !important;
-          }
-        }
-      `}</style>
-
-      <div className="inventory-shell">
-        <div className="inventory-header">
-          <h1 className="sp-route-title" style={{ margin: 0, fontSize: 30, fontWeight: 900 }}>Inventory</h1>
-          <p style={{ margin: 0, fontSize: 16 }}>Find a part and see how many are in stock.</p>
-          <div className="inventory-header-home" style={{ marginLeft: "auto" }}>
-            <Link href="/" style={{ ...btn, display: "inline-flex", alignItems: "center" }}>Home</Link>
+    <main className="inventory-page sp-stock-workspace" style={{ padding: "clamp(12px, 2.5vw, 24px)" }}>
+      <div className="sp-stock-shell">
+        <header className="sp-stock-header">
+          <div>
+            <span className="sp-stock-kicker">Office · Parts &amp; supplies</span>
+            <h1>Inventory</h1>
+            <p>Find parts, check stock and see what’s on order.</p>
           </div>
-        </div>
+          <nav className="sp-stock-links" aria-label="Inventory shortcuts">
+            <Link href="/admin/items" className="sp-stock-control">Item Catalog</Link>
+            {canViewOrderReport ? <Link href="/admin/reports/needs-ordering" className="sp-stock-control">Needs Ordering</Link> : null}
+          </nav>
+        </header>
 
         {commentStatus === "saved" || commentStatus === "cleared" || commentStatus === "not-saved" ? (
           <p role={commentStatus === "not-saved" ? "alert" : "status"} style={card}>
@@ -487,23 +423,31 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           </p>
         ) : null}
         <form method="GET" role="search" aria-label="Find inventory parts" style={{ ...card, display: "grid", gap: 8 }}>
-          <div className="inventory-search-row">
+          <div className="sp-stock-search">
             <label style={label}>
               Part name, part number, or SKU
               <LiveInventorySearchField name="q" defaultValue={qRaw} placeholder="Example: oven, 369" help style={field} />
             </label>
-            <button type="submit" className="inventory-primary" style={btn}>Find parts</button>
+            <button type="submit" className="sp-stock-primary" style={btn}>Find parts</button>
             <Link href="/inventory" style={{ ...btn, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>Clear</Link>
           </div>
-          <details open={advancedActive}>
+          <details className="sp-stock-filter" open={advancedActive && stockFilter === "all"}>
             <summary>More filters {advancedActive ? "(in use)" : ""}</summary>
-            <div className="inventory-advanced-fields">
+            <div className="sp-stock-filter-fields">
           <label style={label}>
             Item status
             <select name="active" defaultValue={activeFilter === null ? "all" : String(activeFilter)} style={field}>
               <option value="all">All</option>
               <option value="true">Active</option>
               <option value="false">Archived</option>
+            </select>
+          </label>
+          <label style={label}>
+            Stock level
+            <select name="stock" defaultValue={stockFilter} style={field}>
+              <option value="all">All stock</option>
+              <option value="out">Out of stock / check count</option>
+              <option value="low">Below minimum</option>
             </select>
           </label>
           <label style={label}>
@@ -551,139 +495,79 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           </details>
         </form>
 
-        <div style={{ ...card, padding: 0, overflow: "hidden" }}>
-          <div style={{ padding: 12, borderBottom: border, fontSize: 16 }}>
-            {total.toLocaleString()} results • page {safePage} / {pageCount}
-          </div>
-          <div className="inventory-table-view" style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  {["SKU", "Part #", "Vendor", "Name", "Category", "In Stock", "Ordered", "Arrived", "Min", `Suggested Min (Next ${forecastLabel})`, "Active", "My Comment", "Updated"].map((h) => (
-                    <th key={h} style={{ textAlign: "left", padding: 10, borderBottom: border, whiteSpace: "nowrap", fontSize: 13 }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pageItems.map((item) => {
-                  const recommendation = recommendationMap.get(item.id);
-                  const statusCounts = itemStatusMap.get(item.id) ?? { ordered: 0, arrived: 0 };
-                  const comment = commentMap.get(item.id);
-                  return (
-                    <tr key={item.id}>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap", fontWeight: 800 }}>{item.sku}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{item.partNumber ?? "—"}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{item.vendor ?? "—"}</td>
-                      <td style={{ padding: 10, borderBottom: border }}>{item.name}</td>
-                      <td style={{ padding: 10, borderBottom: border }}>{item.category ?? "—"}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap", fontWeight: 800 }}>{item.onHandQty.toLocaleString()}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{statusCounts.ordered.toLocaleString()}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{statusCounts.arrived.toLocaleString()}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{item.minQty.toLocaleString()}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{(recommendation?.suggestedMinQty90Day ?? 0).toLocaleString()}</td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap" }}>{item.active ? "Yes" : "No"}</td>
-                      <td style={{ padding: 10, borderBottom: border, minWidth: 280 }}>
-                        {renderCommentForm(item.id, item.name, comment)}
-                      </td>
-                      <td style={{ padding: 10, borderBottom: border, whiteSpace: "nowrap", fontSize: 12, opacity: 0.84 }}>{item.updatedAt.toLocaleString()}</td>
-                    </tr>
-                  );
-                })}
-                {pageItems.length === 0 ? (
-                  <tr>
-                    <td colSpan={13} style={{ padding: 16, opacity: 0.76 }}>No inventory items matched your filters.</td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+        <nav className="sp-stock-tabs" aria-label="Stock filters">
+          {viewLinks.map(({ label: name, stock, active, selected }) => (
+            <Link key={name} aria-current={selected ? "page" : undefined}
+              href={buildHref({ ...currentParams, stock, active, page: undefined })}>{name}</Link>
+          ))}
+        </nav>
 
-          <div className="inventory-card-list">
+        <section className="sp-stock-card" aria-label="Inventory search results">
+          <div className="sp-stock-results" role="status">
+            <strong>{total.toLocaleString()} {total === 1 ? "item" : "items"}</strong>
+            {qRaw ? <span>Matching “{qRaw}”</span> : null}
+            <span className="sp-stock-page-number">Page {safePage} of {pageCount}</span>
+          </div>
+          <div className="sp-stock-list">
             {pageItems.length === 0 ? (
-              <div style={{ padding: 4, opacity: 0.76 }}>No inventory items matched your filters.</div>
+              <div className="sp-stock-empty">
+                <strong>No parts match this view.</strong>
+                <p>Try a shorter part number, a supplier, or clear the filters.</p>
+                <Link href="/inventory" className="sp-stock-control">Reset inventory view</Link>
+              </div>
             ) : null}
-
             {pageItems.map((item) => {
               const recommendation = recommendationMap.get(item.id);
-              const statusCounts = itemStatusMap.get(item.id) ?? { ordered: 0, arrived: 0 };
+              const pending = itemStatusMap.get(item.id) ?? { ordered: 0, arrived: 0 };
               const comment = commentMap.get(item.id);
-              const metaLine = [item.partNumber ? `Part # ${item.partNumber}` : null, item.vendor ? `Vendor ${item.vendor}` : null, item.category ?? null]
-                .filter(Boolean)
-                .join(" • ");
-
+              const status = catalogStockState(item);
               return (
-                <article key={item.id} style={tabletCard}>
-                  <div className="inventory-card-head" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
-                    <div style={{ display: "grid", gap: 4 }}>
-                      <div style={{ fontSize: 16, fontWeight: 800 }}>SKU: {item.sku}</div>
-                      <div style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.25 }}>{item.name}</div>
-                      {metaLine ? <div style={{ fontSize: 16, lineHeight: 1.45 }}>{metaLine}</div> : null}
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "6px 10px",
-                        borderRadius: 999,
-                        border,
-                        background: item.active ? "rgba(11, 107, 115, 0.12)" : "rgba(128,128,128,0.14)",
-                        fontSize: 12,
-                        fontWeight: 900,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {item.active ? "Active" : "Archived"}
+                <article className="sp-stock-item" key={item.id}>
+                  <div className="sp-stock-identity">
+                    <h2>{item.name}</h2>
+                    <div className="sp-stock-meta">
+                      {item.partNumber ? <span>Part <strong>{item.partNumber}</strong></span> : null}
+                      <span>SKU <strong>{item.sku}</strong></span>
                     </div>
                   </div>
-
-                  <div style={{ ...tabletMetricCard, border: "2px solid currentColor" }}>
-                    <span style={{ fontSize: 16, fontWeight: 800 }}>In stock</span>
-                    <strong style={{ fontSize: 26 }}>{item.onHandQty.toLocaleString()}</strong>
+                  <div className="sp-stock-metrics">
+                    <div><span>On hand</span><strong>{item.onHandQty.toLocaleString()}</strong></div>
+                    <div><span>Minimum</span><strong>{item.minQty.toLocaleString()}</strong></div>
                   </div>
-                  <details>
-                    <summary>Order details and my note</summary>
-                  <div style={tabletMetricGrid}>
-                    {[
-                      ["Ordered", statusCounts.ordered.toLocaleString()],
-                      ["Arrived", statusCounts.arrived.toLocaleString()],
-                      ["Minimum stock", item.minQty.toLocaleString()],
-                      [`Suggested Min (Next ${forecastLabel})`, (recommendation?.suggestedMinQty90Day ?? 0).toLocaleString()],
-                    ].map(([title, value]) => (
-                      <div key={`${item.id}-${title}`} style={tabletMetricCard}>
-                        <div style={{ fontSize: 11, fontWeight: 900, opacity: 0.7, textTransform: "uppercase", letterSpacing: 0.2 }}>{title}</div>
-                        <div style={{ fontSize: 18, fontWeight: 900 }}>{value}</div>
-                      </div>
-                    ))}
+                  <div className="sp-stock-at-glance">
+                    <span className="sp-stock-badge" data-tone={status.tone}>{status.label}</span>
+                    {item.orderFrom?.trim() || item.manufacturer?.trim() ? (
+                      <small>{item.orderFrom?.trim() || item.manufacturer?.trim()}</small>
+                    ) : null}
                   </div>
-
-                  <div className="inventory-card-meta" style={tabletMetaGrid}>
-                    <div style={tabletMetaCard}>
-                      <div style={{ fontSize: 11, fontWeight: 900, opacity: 0.7, textTransform: "uppercase", letterSpacing: 0.2 }}>Vendor</div>
-                      <div style={{ fontSize: 14, fontWeight: 800 }}>{item.vendor ?? "—"}</div>
+                  <details className="sp-stock-details">
+                    <summary>Details &amp; my note{comment ? <span className="sp-stock-note-dot" aria-label="Saved note"> •</span> : null}</summary>
+                    <div className="sp-stock-detail-panel">
+                      <dl>
+                        <div><dt>On order</dt><dd>{pending.ordered.toLocaleString()}</dd></div>
+                        <div><dt>Arrived, not stocked</dt><dd>{pending.arrived.toLocaleString()}</dd></div>
+                        <div><dt>Suggested min ({forecastLabel})</dt><dd>{(recommendation?.suggestedMinQty90Day ?? 0).toLocaleString()}</dd></div>
+                        <div><dt>Manufacturer</dt><dd>{item.manufacturer || "—"}</dd></div>
+                        <div><dt>Category</dt><dd>{item.category || "—"}</dd></div>
+                        <div><dt>Vendor</dt><dd>{item.vendor === "AMERICAN_PLUS" ? "American Plus" : "Success Plus"}</dd></div>
+                        <div><dt>Updated</dt><dd>{item.updatedAt.toLocaleString()}</dd></div>
+                      </dl>
+                      {renderCommentForm(item.id, item.name, comment, true)}
                     </div>
-                    <div style={tabletMetaCard}>
-                      <div style={{ fontSize: 11, fontWeight: 900, opacity: 0.7, textTransform: "uppercase", letterSpacing: 0.2 }}>Updated</div>
-                      <div style={{ fontSize: 14, fontWeight: 800 }}>{item.updatedAt.toLocaleString()}</div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <div style={{ fontSize: 12, fontWeight: 900, opacity: 0.78 }}>My Comment</div>
-                    {renderCommentForm(item.id, item.name, comment, true)}
-                  </div>
                   </details>
                 </article>
               );
             })}
           </div>
-        </div>
+        </section>
 
-        <nav className="inventory-pagination" aria-label="Inventory results pages">
+        <nav className="sp-stock-pagination" aria-label="Inventory results pages">
           {safePage > 1 ? <Link
-            href={buildHref({ ...Object.fromEntries(new URLSearchParams(currentHref.split("?")[1])), page: String(safePage - 1) })}
+            href={buildHref({ ...currentParams, page: String(safePage - 1) })}
             style={{ ...btn, display: "inline-flex", alignItems: "center" }}
           >Previous page</Link> : null}
           {safePage < pageCount ? <Link
-            href={buildHref({ ...Object.fromEntries(new URLSearchParams(currentHref.split("?")[1])), page: String(safePage + 1) })}
+            href={buildHref({ ...currentParams, page: String(safePage + 1) })}
             style={{ ...btn, display: "inline-flex", alignItems: "center" }}
           >Next page</Link> : null}
         </nav>
