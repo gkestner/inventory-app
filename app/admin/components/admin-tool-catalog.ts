@@ -2,6 +2,7 @@ import { Permission as P } from "@prisma/client";
 import type { Permission } from "@prisma/client";
 import type { LoadedPermissions } from "@/app/lib/permissions";
 import { getOfficeActions, getStoreActions, getStoreComplianceActions } from "@/app/lib/role-workspaces";
+import { canOpenMaintenanceHub } from "@/app/lib/maintenance-access";
 import { accountingCapabilities } from "@/app/admin/accounting/access";
 
 export type AdminToolGroup = "Workspaces" | "Inventory" | "Accounting" | "Maintenance" | "Reports" | "Administration";
@@ -40,6 +41,7 @@ function entry(group: AdminToolGroup, title: string, href: string, description: 
 const workspaces = {
   office: { group: "Workspaces", title: "Office Workspace", href: "/office", description: "Open office shortcuts for ordering, receiving, and suppliers.", aliases: "inventory purchasing" },
   store: { group: "Workspaces", title: "Store Workspace", href: "/store", description: "Open assigned store requests and compliance tools.", aliases: "restaurant location" },
+  maintenance: { group: "Workspaces", title: "Maintenance Workspace", href: "/maintenance", description: "Open the Maintenance Hub for work orders, parts, and equipment.", aliases: "technician maintenance view" },
   compliance: { group: "Maintenance", title: "Store Compliance", href: "/store/compliance", description: "Open compliance checklists and temperature tools assigned to your stores." },
 } satisfies Record<string, AdminTool>;
 
@@ -118,6 +120,7 @@ export function getAdminTools(perms: LoadedPermissions): AdminTool[] {
   return [
     ...(getOfficeActions(perms).length ? [workspaces.office] : []),
     ...(getStoreActions(perms).length ? [workspaces.store] : []),
+    ...(canOpenMaintenanceHub(perms) ? [workspaces.maintenance] : []),
     ...authorized,
     ...(getStoreComplianceActions(perms).length ? [workspaces.compliance] : []),
   ];

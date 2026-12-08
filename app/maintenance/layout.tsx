@@ -9,6 +9,7 @@ import { Permission } from "@prisma/client";
 
 import { authOptions } from "@/app/lib/auth";
 import { hasAnyPermission, loadUserPermissions } from "@/app/lib/permissions";
+import { canOpenMaintenanceHub } from "@/app/lib/maintenance-access";
 import { canViewMaintenanceInventory, maintenanceInventoryPath } from "@/app/lib/maintenance-inventory";
 import {
   ADMIN_VIEW_TEMPERATURE_DASHBOARD,
@@ -43,28 +44,7 @@ export default async function MaintenanceLayout({ children }: { children: ReactN
   const perms = await loadUserPermissions(session);
 
   const canInventory = canViewMaintenanceInventory(perms);
-  const hasMaintenanceAreaAccess =
-    canInventory ||
-    hasAnyPermission(perms, [
-      Permission.VIEW_ROOM_DIAGRAMS,
-      Permission.EDIT_QUICK_COUNT,
-      Permission.VIEW_WORK_ORDERS,
-      Permission.CREATE_WORK_ORDERS,
-      CREATE_WORK_ORDERS_FOR_OTHERS,
-      Permission.UPDATE_OWN_WORK_ORDERS,
-      Permission.SUBMIT_OWN_WORK_ORDERS,
-      Permission.VIEW_LIVE_ORDERS,
-      VIEW_PREVENTATIVE_MAINTENANCE,
-      VIEW_EQUIPMENT_TRACKING,
-      VIEW_COMPANY_VEHICLE_LOG,
-      VIEW_MAINTENANCE_REQUESTS,
-      VIEW_TEMPERATURE_DASHBOARD,
-      ADMIN_VIEW_TEMPERATURE_DASHBOARD,
-      VIEW_RECEIPTS,
-      CREATE_RECEIPTS,
-    ]);
-
-  if (!hasMaintenanceAreaAccess) redirect("/");
+  if (!canOpenMaintenanceHub(perms)) redirect("/");
 
   // ✅ Checkout is permission-based ONLY (no role special-casing)
   const canCheckout = perms.allowAll || hasAnyPermission(perms, [Permission.VIEW_CHECKOUT, Permission.CREATE_CHECKOUT]);

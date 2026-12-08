@@ -106,6 +106,7 @@ async function browserBundle() {
   assert.match(usersHtml, /No attention queues are assigned/);
   assert.match(usersHtml, /href="\/admin\/users"/);
   assert.doesNotMatch(usersHtml, /Parts to Order|needs-ordering/);
+  assert(!getTools(access).some(({ href }) => href === "/maintenance"));
   assert.doesNotMatch(usersHtml, /href="\/admin\/roles"/);
   assert.deepEqual(queries, []);
 
@@ -133,7 +134,7 @@ async function browserBundle() {
 
   const allTools = getTools(admin);
   assert.equal(new Set(allTools.map(({ href }) => href)).size, allTools.length);
-  for (const href of ["/office", "/store", "/store/compliance", "/admin/accounting", "/admin/reports", "/admin/roles", "/admin/invoices/print-batch"]) {
+  for (const href of ["/office", "/store", "/maintenance", "/store/compliance", "/admin/accounting", "/admin/reports", "/admin/roles", "/admin/invoices/print-batch"]) {
     assert.ok(allTools.some((tool) => tool.href === href), href + " should remain discoverable");
   }
   assert.ok(!allTools.some((tool) => tool.href === "/maintenance/checkout"), "no new designated station entry");
@@ -171,6 +172,8 @@ async function browserBundle() {
         await actionHeading.waitFor();
         assert.equal(await tab.locator("main[data-admin-dashboard-root]").count(), 1);
         assert.equal(await tab.getByRole("link", { name: /Browse All Tools/ }).count(), 0);
+        const maintenance = tab.getByRole("navigation", { name: "Workspaces" }).getByRole("link", { name: "Maintenance", exact: false });
+        assert.equal(await maintenance.getAttribute("href"), "/maintenance");
         const shortcuts = tab.getByRole("navigation", { name: "Admin quick links" });
         assert.deepEqual(await shortcuts.getByRole("link").allTextContents(),
           access.allowAll ? ["Inventory", "Reports", "Users & Access", "Settings"] : ["Inventory", "Reports", "Settings"]);
