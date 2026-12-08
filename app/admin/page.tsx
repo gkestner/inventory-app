@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
+import { InvoiceVendor } from "@prisma/client";
 import { authOptions } from "@/app/lib/auth";
 import { ADMIN_ENTRY_PERMISSIONS } from "@/app/lib/admin-access";
 import { loadUserPermissions } from "@/app/lib/permissions";
 import { prisma } from "@/app/lib/prisma";
 import AdminToolDirectory from "./components/AdminToolDirectory";
 import { attentionPermissions, getAdminTools, permitsTool } from "./components/admin-tool-catalog";
+import DashboardCards, { type DashboardMetric } from "./components/DashboardCards";
+import { dashboardMetricPermissions } from "./components/dashboard-access";
+import { allowedDashboardCards, dashboardPreferenceKey, normalizeDashboardCards, summarizePendingInvoices, type DashboardCard, type MetricId } from "./components/dashboard-cards";
+import { reviewInvoicesForWindow } from "./invoices/actions";
 import styles from "./components/admin-home.module.css";
 
 export const dynamic = "force-dynamic";
@@ -68,13 +72,14 @@ export default async function AdminHomePage({
   if (!session) redirect("/login");
 
   const perms = await loadUserPermissions(session);
-  if (session.user?.role !== Role.ADMIN && !permitsTool(perms, ADMIN_ENTRY_PERMISSIONS)) redirect("/");
+  if (!permitsTool(perms, ADMIN_ENTRY_PERMISSIONS)) redirect("/");
 
   const params = (await searchParams) ?? {};
   const initialQuery = String(Array.isArray(params.tool) ? params.tool[0] ?? "" : params.tool ?? "").slice(0, 100);
   const tools = getAdminTools(perms);
-  const queueDefinitions: (Omit<AttentionLink, "count"> & { primary: boolean; allowed: boolean; count?: () => Promise<number> })[] = [
+  const queueDefinitions: (Omit<AttentionLink, "count"> & { id: MetricId; primary: boolean; allowed: boolean; count?: () => Promise<number> })[] = [
     {
+      id: "maintenance-requests",
       title: "Open maintenance requests",
       detail: "Store requests still open in the maintenance queue.",
       icon: "wrench",
@@ -84,6 +89,7 @@ export default async function AdminHomePage({
       count: () => prisma.maintenanceRequest.count({ where: { status: "OPEN" } }),
     },
     {
+      id: "work-order-review",
       title: "Work orders to review",
       detail: "Work orders that have been submitted but not finalized.",
       icon: "clipboard",
@@ -93,6 +99,7 @@ export default async function AdminHomePage({
       count: () => prisma.workOrder.count({ where: { status: "SUBMITTED" } }),
     },
     {
+      id: "parts-to-order",
       title: "Parts to Order",
       detail: "Review stock shortages after pending orders are counted, plus recent requests to order more.",
       icon: "inventory",
@@ -102,6 +109,7 @@ export default async function AdminHomePage({
       // The report reconciles pending orders and recent tech requests; only run it when opened.
     },
     {
+      id: "parts-receiving",
       title: "Arrived parts to receive",
       detail: "Delivered orders still waiting to be added to stock.",
       icon: "inventory",
@@ -111,6 +119,7 @@ export default async function AdminHomePage({
       count: () => prisma.inventoryOrder.count({ where: { status: "ARRIVED" } }),
     },
     {
+      id: "inventory-alerts",
       title: "Open inventory alerts",
       detail: "Unresolved stock alerts and requests to order more.",
       icon: "alert",
@@ -120,6 +129,7 @@ export default async function AdminHomePage({
       count: () => prisma.inventoryAlert.count({ where: { resolvedAt: null } }),
     },
     {
+      id: "parts-tickets",
       title: "Open parts tickets",
       detail: "Checkout tickets that have not been invoiced or voided.",
       icon: "clipboard",
@@ -131,7 +141,50 @@ export default async function AdminHomePage({
   ];
   const attention = queueDefinitions.filter(({ allowed }) => allowed);
 
-  const tallies = await Promise.allSettled(attention.map(({ count }) => Promise.resolve().then(() => count?.())));
+  const available = dashboardMetricPermissions(perms);
+  const shortcuts = tools.map(({ href, title }) => ({ href, title }));
+  const defaults: DashboardCard[] = available.has("pending-invoices") ? [{ type: "metric", id: "pending-invoices" }] : [];
+  const [tallies, preferences] = await Promise.all([
+    Promise.allSettled(attention.map(({ count }) => Promise.resolve().then(() => count?.()))),
+    Promise.resolve().then(() => perms.userId
+      ? prisma.user.findUnique({ where: { id: perms.userId }, select: { uiPreferences: true } })
+      : null).catch(() => undefined),
+  ]);
+  const pref = preferences?.uiPreferences;
+  const saved = pref && typeof pref === "object" && !Array.isArray(pref) ? normalizeDashboardCards(pref[dashboardPreferenceKey]) : null;
+  const cards = allowedDashboardCards(saved ?? defaults, available, new Set(shortcuts.map(({ href }) => href)));
+  const metrics: Partial<Record<MetricId, DashboardMetric>> = {};
+  for (const [index, queue] of attention.entries()) {
+    const tally = tallies[index];
+    const count = tally.status === "fulfilled" ? tally.value : null;
+    metrics[queue.id] = {
+      title: queue.title, href: queue.href, detail: queue.detail, unavailable: count === null,
+      stats: typeof count === "number" ? [{ label: "Waiting", value: count.toLocaleString("en-US") }] : undefined,
+    };
+  }
+  if (cards.some((card) => card.type === "metric" && card.id === "pending-invoices")) {
+    const invoice: DashboardMetric = {
+      title: "Pending Invoices",
+      href: "/admin/invoices/review",
+      detail: "All dates and both vendors. One pending invoice per store and vendor.",
+    };
+    try {
+      const review = await reviewInvoicesForWindow({ vendor: InvoiceVendor.SUCCESS_PLUS, invoiceDate: new Date() });
+      const totals = summarizePendingInvoices(review.groups);
+      const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+      invoice.stats = [
+        { label: "Pending invoices", value: totals.invoiceCount.toLocaleString("en-US") },
+        { label: "Parts from checkout", value: totals.partQuantity.toLocaleString("en-US") },
+        ...(totals.manualQuantity ? [{ label: "Manual line units", value: totals.manualQuantity.toLocaleString("en-US") }] : []),
+        { label: "Subtotal", value: money(totals.subtotal) },
+        { label: "Tax", value: money(totals.tax) },
+        { label: "Total incl. tax", value: money(totals.total) },
+      ];
+    } catch {
+      invoice.unavailable = true;
+    }
+    metrics["pending-invoices"] = invoice;
+  }
   const rows = attention.map(({ title, detail, href, icon, primary }, index) => {
     const tally = tallies[index];
     return { title, detail, href, icon, primary, count: tally.status === "fulfilled" ? tally.value : null };
@@ -187,6 +240,8 @@ export default async function AdminHomePage({
           </nav>
         )}
       </div>
+
+      <DashboardCards cards={cards} available={[...available]} metrics={metrics} shortcuts={shortcuts} canEdit={!!preferences && !!perms.userId} />
 
       {!!workspaces.length && (
         <nav aria-label="Workspaces" className={styles.workspaceRow}>

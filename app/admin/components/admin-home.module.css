@@ -64,3 +64,29 @@
 .toolLink { display: grid; gap: 3px; height: 100%; min-height: 72px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface); color: var(--foreground); text-decoration: none; }
 .attentionLink:hover, .quickTool:hover, .workspaceLink:hover, .toolLink:hover, .searchRow button:hover { background: var(--surface-2); }
 .home :is(a, button, input, summary):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+.dashboardCards { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: clamp(12px, 2vw, 20px); }
+.cardsHeader { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: start; justify-content: space-between; }
+.cardsGrid { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 10px; }
+.dashboardCard { min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 12px; overflow-wrap: anywhere; }
+.dashboardCard h3 { margin: 0; font-size: 1.04rem; }
+.dashboardCard p, .cardStatus { margin: 8px 0; color: var(--muted); font-size: .88rem; }
+.dashboardCard a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+.cardNote { white-space: pre-wrap; }
+.cardMetrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: 8px; margin: 10px 0; }
+.cardMetrics > div { border-top: 1px solid var(--border); padding-top: 5px; }
+.cardMetrics dt { color: var(--muted); font-size: .78rem; }
+.cardMetrics dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.dashboardCards button, .cardAdd :is(select, input, textarea) { border: 1px solid var(--input-border); border-radius: 8px; padding: 6px 10px; min-height: 44px; color: var(--input-fg); background: var(--input-bg); font: inherit; }
+.dashboardCards button { cursor: pointer; font-weight: 700; }
+.dashboardCards button:disabled { opacity: .55; cursor: default; }
+.dashboardCards :is(button, a, select, input, textarea):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.cardEditor { margin-top: 12px; }
+.cardEditList { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.cardEditList li, .cardEditList li > div, .cardButtons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cardEditList li { justify-content: space-between; border-bottom: 1px solid var(--border); padding-block: 6px; }
+.cardEditList strong { overflow-wrap: anywhere; }
+.cardAdd { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 12px 0; }
+.cardAdd label { display: grid; flex: 1 1 155px; min-width: 0; gap: 4px; font-size: .88rem; font-weight: 700; }
+.cardAdd :is(select, input, textarea) { width: 100%; min-width: 0; }
+.cardAdd textarea { resize: vertical; }

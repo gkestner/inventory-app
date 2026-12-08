@@ -17,6 +17,7 @@ let session = { user: { id: "fixture-user", role: Role.EMPLOYEE } };
 let queries = [];
 let unavailableAlerts = false;
 const prisma = {
+  user: { findUnique: async () => ({ uiPreferences: null }) },
   $queryRaw: async () => { queries.push(["report"]); throw Error("dashboard must not run report queries"); },
   inventoryOrder: { count: async ({ where }) => { queries.push(["receipt", where]); return 4; } },
   inventoryAlert: { count: async ({ where }) => {
@@ -32,6 +33,8 @@ const classNames = "__esModule";
 function load() {
   const original = Module._load;
   const mock = {
+    "./components/DashboardCards": () => null,
+    "./invoices/actions": { reviewInvoicesForWindow: async () => ({ groups: [] }) },
     "next/navigation": { redirect: (href) => { throw Error("redirect:" + href); } },
     "next-auth": { getServerSession: async () => session },
     "next/link": ({ href, children, className, title }) => createElement("a", { href, className, title }, children),

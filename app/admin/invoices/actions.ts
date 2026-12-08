@@ -704,6 +704,9 @@ export async function reviewInvoicesForWindow(args: BatchFilters) {
     groups: planned.map(({ storeId, vendor, storeName, storeNumber, invoiceDate, checkoutLines, drafts, subtotal, tax, total }) => ({
       storeId, vendor, storeName, storeNumber, invoiceDate, subtotal, tax, total,
       checkoutCount: checkoutLines.length,
+      partQuantity: checkoutLines.reduce((sum, line) => sum + line.quantity, 0)
+        + drafts.reduce((sum, draft) => sum + draft.lines.reduce((count, line) => count + (line.checkoutId ? line.quantity : 0), 0), 0),
+      manualQuantity: drafts.reduce((sum, draft) => sum + draft.lines.reduce((count, line) => count + (!line.checkoutId ? line.quantity : 0), 0), 0),
       draftCount: drafts.filter((invoice) => invoice.lines.every((line) => !line.checkoutId)).length,
       generatedDraftCount: drafts.filter((invoice) => invoice.lines.some((line) => line.checkoutId)).length,
       hasExistingDraft: drafts.length > 0,

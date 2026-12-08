@@ -93,6 +93,7 @@ test("authoritative review matches planned generation for both vendors without t
   const ap = review.groups.find((group) => group.vendor === Vendor.AMERICAN_PLUS);
   assert.deepEqual([sp.subtotal, sp.tax, sp.total, sp.checkoutCount, sp.draftCount], [3600, 260, 3860, 1, 2]);
   assert.deepEqual([ap.subtotal, ap.tax, ap.total, ap.checkoutCount, ap.draftCount], [1200, 0, 1200, 1, 0]);
+  assert.deepEqual([sp.partQuantity, sp.manualQuantity, ap.partQuantity, ap.manualQuantity], [2, 2, 1, 0]);
   assert.equal(sp.invoiceDate.toISOString(), drafts[0].invoiceDate.toISOString());
   assert.deepEqual(calls[0][1].isolationLevel, Prisma.TransactionIsolationLevel.RepeatableRead);
   assert(!calls.some(([name]) => name === "new-lines" || name === "claim-tickets"));
@@ -166,6 +167,7 @@ test("existing generated drafts are offered in review with stored tax and safely
   const snapshot = await api.reviewInvoicesForWindow(filters);
   const sp = snapshot.groups.find((group) => group.vendor === Vendor.SUCCESS_PLUS);
   assert.deepEqual([sp.subtotal, sp.tax, sp.total, sp.draftCount, sp.generatedDraftCount], [3900, 274, 4174, 2, 1]);
+  assert.deepEqual([sp.partQuantity, sp.manualQuantity], [3, 2]);
   await api.createInvoicesForWindow({ ...filters, reviewedFingerprint: snapshot.fingerprint });
   assert(calls.some(([name, query]) => name === "claim-tickets" && query.where.invoiceId?.in.includes("legacy-draft") && query.data.invoiceId === "draft-oldest"));
   drafts[2].lines[0].checkout.invoiceId = "inconsistent";
