@@ -4,11 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import type { ComplianceSectionKind } from "@prisma/client";
 import type { ComplianceHistoryRecord } from "@/app/lib/compliance-history-fields";
-import { recordComplianceEntryAction, saveComplianceRoutingAction, setReminderLocationHiddenAction } from "@/app/admin/notification-reminders/actions";
+import { recordComplianceEntryAction } from "@/app/admin/notification-reminders/actions";
 import PendingButton from "@/app/admin/notification-reminders/PendingButton";
 import FormContext from "./ComplianceContextFields";
-import EmailRecipientField from "./EmailRecipientField";
-import RecipientPicker from "./RecipientPicker";
 import ScheduleFields from "./ScheduleFields";
 import styles from "./compliance.module.css";
 
@@ -21,8 +19,8 @@ type Props = {
   kind: ComplianceSectionKind | null; latest?: ComplianceHistoryRecord; due: string | null; status: ComplianceStatus;
   hidden: boolean; editable: boolean; canViewHistory: boolean; expanded: boolean; submissionToken?: string;
   year: number; showHidden: boolean; defaultMonths: number;
-  recipientNames: string[]; recipientIds: string[]; useLocationRecipients: boolean; includeCategoryRecipients: boolean; hasCategoryRecipients: boolean;
-  locationEmails: string[]; effectiveEmailCount: number;
+  recipientNames: string[]; useLocationRecipients: boolean; includeCategoryRecipients: boolean; hasCategoryRecipients: boolean;
+  effectiveEmailCount: number;
 };
 
 export default function ComplianceLocation(props: Props) {
@@ -42,8 +40,8 @@ export default function ComplianceLocation(props: Props) {
   </details>;
 }
 
-function LocationBody({ listId, locationId, reminderLocationId, label, latest, kind, hidden, editable, canViewHistory, submissionToken,
-  year, showHidden, defaultMonths, recipientNames, recipientIds, useLocationRecipients, includeCategoryRecipients, hasCategoryRecipients, locationEmails, effectiveEmailCount }: Props) {
+function LocationBody({ listId, locationId, reminderLocationId, label, latest, kind, status, editable, canViewHistory, submissionToken,
+  year, showHidden, defaultMonths, recipientNames, useLocationRecipients, includeCategoryRecipients, hasCategoryRecipients, effectiveEmailCount }: Props) {
   const context = { listId, locationId, reminderLocationId, year, showHidden };
   const both = hasCategoryRecipients && includeCategoryRecipients;
   const routing = useLocationRecipients ? both ? "Category and location recipients" : "Location recipients" : hasCategoryRecipients ? "Category recipients" : "Primary maintenance team";
@@ -81,17 +79,12 @@ function LocationBody({ listId, locationId, reminderLocationId, label, latest, k
       </form>}
     </div>
     <div className={styles.locationFooter}>
-      <div className={styles.recipientSummary}><strong>Notifications</strong><span>{[...recipientNames, ...(effectiveEmailCount ? [`${effectiveEmailCount} email-only ${effectiveEmailCount === 1 ? "address" : "addresses"}`] : [])].join(", ") || "No assigned recipients"}</span><small>{routing}</small></div>
-      {editable && <form action={setReminderLocationHiddenAction}><FormContext {...context} /><input type="hidden" name="hidden" value={hidden ? "false" : "true"} /><PendingButton className={styles.button}>{hidden ? "Show & resume" : "Hide & pause"}</PendingButton></form>}
+      <div className={styles.recipientSummary}><strong>Notifications</strong><span>{[...recipientNames, ...(effectiveEmailCount ? [`${effectiveEmailCount} email-only ${effectiveEmailCount === 1 ? "address" : "addresses"}`] : [])].join(", ") || "No assigned recipients"}</span><small>{status === "paused" ? "Reminders are paused" : routing}</small></div>
+      {editable && <a className={styles.button} href={`#manage-locations-${listId}`} onClick={() => {
+        const panel = document.getElementById(`manage-locations-${listId}`);
+        if (panel instanceof HTMLDetailsElement) panel.open = true;
+      }}>Manage location assignments</a>}
     </div>
-    {editable && <details className={styles.sectionSettings}><summary>Change location recipients</summary><form action={saveComplianceRoutingAction} className={styles.routingForm} aria-label={`Recipients for ${label}`}>
-      <FormContext {...context} />
-      <label className={styles.check}><input type="checkbox" name="useLocationRecipients" defaultChecked={useLocationRecipients} />Choose recipients for this location</label>
-      <RecipientPicker selectedIds={recipientIds} name="locationRecipientIds" label="Choose people" />
-      <EmailRecipientField addresses={locationEmails} />
-      <p className={styles.muted}>{both ? "Category recipients are also included at this location." : "When unchecked, this location uses the category’s recipients."}</p>
-      <div><PendingButton className={styles.button}>Save recipients</PendingButton></div>
-    </form></details>}
   </div>;
 }
 

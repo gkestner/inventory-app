@@ -14,12 +14,13 @@ type RecipientAssignments = {
 
 export function reminderDeliveryRecipients(
   category: RecipientAssignments & { includeCategoryRecipients: boolean },
-  location: RecipientAssignments & { useLocationRecipients: boolean },
+  location: RecipientAssignments & { useLocationRecipients: boolean; locationRecipientsOnly?: boolean },
   fallbackUserIds?: string[],
 ) {
   const inheritance = {
     useLocationRecipients: location.useLocationRecipients,
     includeCategoryRecipients: category.includeCategoryRecipients,
+    locationRecipientsOnly: location.locationRecipientsOnly,
   };
   return {
     userIds: reminderRecipientIds({

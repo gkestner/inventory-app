@@ -9,6 +9,7 @@ import { lockNotificationReminderList, pauseQueuedReminderEmails } from "@/app/l
 import { addReminderMonths, formatReminderDate, parseReminderDate, parseReminderMonths } from "@/app/lib/reminder-dates";
 import { savePreventativeMaintenanceEntryWithAudit } from "@/app/lib/preventative-maintenance";
 import { submittedComplianceValues } from "@/app/lib/compliance-fields";
+import { planComplianceCreateLocations } from "@/app/lib/compliance-create-locations";
 import { parsedComplianceSubmission, latestComplianceRecords } from "@/app/lib/compliance-history-fields";
 import { ComplianceHistoryInputError, recordComplianceServiceEntry } from "@/app/lib/compliance-history-writer";
 import { sameRecipientIds } from "@/app/lib/reminder-recipients";
@@ -106,23 +107,23 @@ export async function saveComplianceRoutingAction(form: FormData) {
     const locationId = text(form, "locationId");
     const expectedId = text(form, "reminderLocationId");
     const enabled = bool(form, "useLocationRecipients");
-    const ids = recipientIds(form, "locationRecipientIds");
-    const emails = readReminderEmailRecipients(form);
+    const ids = enabled ? recipientIds(form, "locationRecipientIds") : [];
+    const emails = enabled ? readReminderEmailRecipients(form) : [];
     await prisma.$transaction(async tx => {
       await lockNotificationReminderList(tx, listId);
       const section = await tx.notificationReminderList.findUnique({where: {id: listId}});
       if (!section || !await tx.location.findFirst({where: {id: locationId, active: true}, select: {id: true}})) throw new ReminderInputError("Choose an active section location.");
       const previous = await tx.notificationReminderLocation.findUnique({where: {listId_locationId: {listId, locationId}}, include: routingInclude});
       if (expectedId && previous?.id !== expectedId) throw new ReminderInputError("This location has changed. Refresh and try again.");
-      const saved = await tx.notificationReminderLocation.upsert({where: {listId_locationId: {listId, locationId}}, create: {listId, locationId, useLocationRecipients: enabled}, update: {useLocationRecipients: enabled}});
+      const saved = await tx.notificationReminderLocation.upsert({where: {listId_locationId: {listId, locationId}}, create: {listId, locationId, useLocationRecipients: enabled, locationRecipientsOnly: enabled}, update: {useLocationRecipients: enabled, locationRecipientsOnly: enabled}});
       const routing = await saveLocationRecipients(tx, saved.id, enabled, ids, emails, previous);
-      if (routing.changed || saved.hidden || !section.active) await pauseQueuedReminderEmails(tx, {listId, reminderLocationId: saved.id});
-      await audit(tx, actor.id, "NotificationReminderLocation", saved.id, "SAVE_COMPLIANCE_RECIPIENTS", {listId, locationId, before: previous ? {useLocationRecipients: previous.useLocationRecipients, ...links(previous)} : null, after: {useLocationRecipients: enabled, recipientUserIds: enabled ? ids : [], emailContactIds: routing.contactIds}});
-    });
+      if (saved.hidden || !section.active) await pauseQueuedReminderEmails(tx, {listId, reminderLocationId: saved.id});
+      await audit(tx, actor.id, "NotificationReminderLocation", saved.id, "SAVE_COMPLIANCE_RECIPIENTS", {listId, locationId, before: previous ? {useLocationRecipients: previous.useLocationRecipients, locationRecipientsOnly: previous.locationRecipientsOnly, ...links(previous)} : null, after: {useLocationRecipients: enabled, locationRecipientsOnly: enabled, recipientUserIds: enabled ? ids : [], emailContactIds: routing.contactIds}});
+    }, {maxWait: 10_000, timeout: 30_000});
   } catch (caught) {error = failure(caught);}
-  if (error) returnTo(form, listId, {error});
+  if (error) return {ok: false as const, error};
   refresh();
-  returnTo(form, listId, {saved: "Location recipients saved."});
+  return {ok: true as const};
 }
 async function audit(tx: Prisma.TransactionClient, actorUserId: string, entityType: string, entityId: string, action: string, metadata: Prisma.InputJsonValue) {
   return tx.auditLog.create({ data: { actorUserId, module: "NOTIFICATION_REMINDERS", entityType, entityId, action, metadata } });
@@ -169,13 +170,11 @@ export async function saveCategoryRecipientsAction(form: FormData) {
       await lockNotificationReminderList(tx, listId);
       const previous = await tx.notificationReminderList.findUnique({ where: { id: listId }, include: routingInclude });
       if (!previous) throw new ReminderInputError("Choose an existing compliance category.");
-      if (!previous.complianceKind && !ids.length && !(emails?.length ?? previous.emailRecipients.length)) throw new ReminderInputError("Choose an app user or add an email address for this category.");
       const before = links(previous);
       const changed = await saveCategoryRecipientLinks(tx, listId, before.recipientUserIds, ids);
       const email = await saveReminderEmailLinks(tx, { listId }, emails, previous.emailRecipients);
       if (changed || email.changed || previous.includeCategoryRecipients !== includeCategoryRecipients) {
         await tx.notificationReminderList.update({ where: { id: listId }, data: { includeCategoryRecipients } });
-        await pauseQueuedReminderEmails(tx, { listId });
         await audit(tx, actor.id, "NotificationReminderList", listId, "SAVE_CATEGORY_RECIPIENTS", {
           listId, before: { ...before, includeCategoryRecipients: previous.includeCategoryRecipients },
           after: { recipientUserIds: ids, emailContactIds: email.contactIds, includeCategoryRecipients },
@@ -188,63 +187,91 @@ export async function saveCategoryRecipientsAction(form: FormData) {
   returnTo(form, listId, { saved: "Category recipients saved." });
 }
 
+async function persistReminderList(form: FormData, actorId: string, listId: string, assignedIds?: string[]) {
+  const name = nameField(form);
+  const description = text(form, "description");
+  if (description.length > 2000) throw new ReminderInputError("Use a section description of at most 2000 characters.");
+  const rawOrder = text(form, "sortOrder");
+  const sortOrder = rawOrder ? Number(rawOrder) : 1000;
+  if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 10_000) throw new ReminderInputError("Display order must be a whole number from 0 to 10000.");
+  const defaultIntervalMonths = inputMonths(text(form, "defaultIntervalMonths"))!;
+  const submittedActive = bool(form, "active");
+  const submittedRecipients = recipientIds(form, "recipientIds");
+  const emails = readReminderEmailRecipients(form);
+  return prisma.$transaction(async (tx) => {
+    if (listId) await lockNotificationReminderList(tx, listId);
+    const previous = listId ? await tx.notificationReminderList.findUnique({ where: { id: listId }, include: routingInclude }) : null;
+    if (listId && !previous) throw new ReminderInputError("This reminder list no longer exists.");
+    const previousIds = previous?.recipients.map(({ userId }) => userId) ?? [];
+    const keepRecipients = previous && bool(form, "keepCategoryRecipients");
+    const selectedRecipients = keepRecipients ? previousIds : submittedRecipients;
+
+    // Pausing/resuming is an explicit action; a stale settings form cannot
+    // silently undo another manager's pause.
+    const active = previous?.active ?? submittedActive;
+    const includeCategoryRecipients = previous?.includeCategoryRecipients ?? false;
+    const saved = previous ? await tx.notificationReminderList.update({
+      where: { id: previous.id }, data: { name, description: description || null, sortOrder, defaultIntervalMonths, active },
+    }) : await tx.notificationReminderList.create({ data: { name, description: description || null, sortOrder, defaultIntervalMonths, includeCategoryRecipients, active, createdByUserId: actorId } });
+    const recipientsChanged = !keepRecipients && await saveCategoryRecipientLinks(tx, saved.id, previousIds, selectedRecipients);
+    const email = await saveReminderEmailLinks(tx, { listId: saved.id }, keepRecipients ? undefined : emails, previous?.emailRecipients);
+    if (!previous) {
+      const locations = await tx.location.findMany({ where: { active: true }, select: { id: true } });
+      const plan = planComplianceCreateLocations(locations, assignedIds);
+      if (!plan) throw new ReminderInputError("A selected location is no longer active. Review the selected locations and try again.");
+      if (plan.rows.length) await tx.notificationReminderLocation.createMany({
+        data: plan.rows.map((location) => ({ listId: saved.id, ...location })),
+      });
+      // The insert trigger applies the default hide rule to 65+ locations.
+      // An explicit checkbox selection for one must override that default.
+      if (plan.explicitlyAssignedIds.length) await tx.notificationReminderLocation.updateMany({
+        where: { listId: saved.id, locationId: { in: plan.explicitlyAssignedIds }, hidden: true },
+        data: { hidden: false },
+      });
+    }
+    const recomputed: Prisma.InputJsonValue[] = [];
+    const intervalChanged = previous && previous.defaultIntervalMonths !== defaultIntervalMonths;
+    if (previous && !previous.complianceKind && intervalChanged) {
+      const inherited = await tx.notificationReminderLocation.findMany({ where: { listId: saved.id, intervalMonths: null, referenceOn: { not: null } } });
+      for (const row of inherited) {
+        const nextDueOn = firstDue(row.referenceOn, defaultIntervalMonths);
+        await tx.notificationReminderLocation.update({ where: { id: row.id }, data: { nextDueOn } });
+        recomputed.push({ reminderLocationId: row.id, locationId: row.locationId, referenceOn: formatReminderDate(row.referenceOn!), previousDueOn: row.nextDueOn ? formatReminderDate(row.nextDueOn) : null, nextDueOn: nextDueOn ? formatReminderDate(nextDueOn) : null });
+      }
+    }
+    if (previous && (!active || recipientsChanged || email.changed || intervalChanged)) await pauseQueuedReminderEmails(tx, { listId: saved.id });
+    await audit(tx, actorId, "NotificationReminderList", saved.id, previous ? "UPDATE_LIST" : "CREATE_LIST", {
+      listId: saved.id,
+      before: previous ? { name: previous.name, description: previous.description, sortOrder: previous.sortOrder, defaultIntervalMonths: previous.defaultIntervalMonths, active: previous.active, includeCategoryRecipients: previous.includeCategoryRecipients, ...links(previous) } : null,
+      after: { name, description: description || null, sortOrder, defaultIntervalMonths, active, recipientUserIds: selectedRecipients, emailContactIds: email.contactIds, includeCategoryRecipients },
+      recomputed,
+      ...(previous || assignedIds === undefined ? {} : { assignedLocationIds: assignedIds }),
+    });
+    return saved.id;
+  }, { maxWait: 10_000, timeout: 30_000 });
+}
+
+export async function createComplianceSectionAction(form: FormData): Promise<{ ok: true; sectionId: string } | { ok: false; error: string }> {
+  const actor = await requireReminderManager();
+  try {
+    if (!bool(form, "assignedLocationsPresent")) throw new ReminderInputError("Open the section form again to choose its locations.");
+    const id = await persistReminderList(form, actor.id, "", recipientIds(form, "assignedLocationIds"));
+    refresh();
+    return { ok: true, sectionId: id };
+  } catch (caught) {
+    return { ok: false, error: failure(caught) };
+  }
+}
+
 export async function saveReminderListAction(form: FormData) {
   const actor = await requireReminderManager();
-  let listId = text(form, "listId");
-  let error: string | undefined;
+  const listId = text(form, "listId");
+  if (!listId) returnTo(form, listId, { error: "Open the section form again to create a new category." });
   try {
-    const name = nameField(form);
-    const description = text(form, "description");
-    if (description.length > 2000) throw new ReminderInputError("Use a section description of at most 2000 characters.");
-    const rawOrder = text(form, "sortOrder");
-    const sortOrder = rawOrder ? Number(rawOrder) : 1000;
-    if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 10_000) throw new ReminderInputError("Display order must be a whole number from 0 to 10000.");
-    const defaultIntervalMonths = inputMonths(text(form, "defaultIntervalMonths"))!;
-    const submittedActive = bool(form, "active");
-    const submittedRecipients = recipientIds(form, "recipientIds");
-    const emails = readReminderEmailRecipients(form);
-    listId = await prisma.$transaction(async (tx) => {
-      if (listId) await lockNotificationReminderList(tx, listId);
-      const previous = listId ? await tx.notificationReminderList.findUnique({ where: { id: listId }, include: routingInclude }) : null;
-      if (listId && !previous) throw new ReminderInputError("This reminder list no longer exists.");
-      const previousIds = previous?.recipients.map(({ userId }) => userId) ?? [];
-      const keepRecipients = previous && bool(form, "keepCategoryRecipients");
-      const selectedRecipients = keepRecipients ? previousIds : submittedRecipients;
-      if (!keepRecipients && !previous?.complianceKind && !selectedRecipients.length && !(emails?.length ?? previous?.emailRecipients.length)) throw new ReminderInputError("Choose an app user or add an email address for this category.");
-      // Pausing/resuming is an explicit action; a stale settings form cannot
-      // silently undo another manager's pause.
-      const active = previous?.active ?? submittedActive;
-      const includeCategoryRecipients = previous?.includeCategoryRecipients ?? bool(form, "includeCategoryRecipients");
-      const saved = previous ? await tx.notificationReminderList.update({
-        where: { id: previous.id }, data: { name, description: description || null, sortOrder, defaultIntervalMonths, active },
-      }) : await tx.notificationReminderList.create({ data: { name, description: description || null, sortOrder, defaultIntervalMonths, includeCategoryRecipients, active, createdByUserId: actor.id } });
-      const recipientsChanged = !keepRecipients && await saveCategoryRecipientLinks(tx, saved.id, previousIds, selectedRecipients);
-      const email = await saveReminderEmailLinks(tx, { listId: saved.id }, keepRecipients ? undefined : emails, previous?.emailRecipients);
-      if (!previous) {
-        const locations = await tx.location.findMany({ where: { active: true }, select: { id: true } });
-        await tx.notificationReminderLocation.createMany({ data: locations.map((location) => ({ listId: saved.id, locationId: location.id })), skipDuplicates: true });
-      }
-      const recomputed: Prisma.InputJsonValue[] = [];
-      const intervalChanged = previous && previous.defaultIntervalMonths !== defaultIntervalMonths;
-      if (previous && !previous.complianceKind && intervalChanged) {
-        const inherited = await tx.notificationReminderLocation.findMany({ where: { listId: saved.id, intervalMonths: null, referenceOn: { not: null } } });
-        for (const row of inherited) {
-          const nextDueOn = firstDue(row.referenceOn, defaultIntervalMonths);
-          await tx.notificationReminderLocation.update({ where: { id: row.id }, data: { nextDueOn } });
-          recomputed.push({ reminderLocationId: row.id, locationId: row.locationId, referenceOn: formatReminderDate(row.referenceOn!), previousDueOn: row.nextDueOn ? formatReminderDate(row.nextDueOn) : null, nextDueOn: nextDueOn ? formatReminderDate(nextDueOn) : null });
-        }
-      }
-      if (previous && (!active || recipientsChanged || email.changed || intervalChanged)) await pauseQueuedReminderEmails(tx, { listId: saved.id });
-      await audit(tx, actor.id, "NotificationReminderList", saved.id, previous ? "UPDATE_LIST" : "CREATE_LIST", {
-        listId: saved.id,
-        before: previous ? { name: previous.name, description: previous.description, sortOrder: previous.sortOrder, defaultIntervalMonths: previous.defaultIntervalMonths, active: previous.active, includeCategoryRecipients: previous.includeCategoryRecipients, ...links(previous) } : null,
-        after: { name, description: description || null, sortOrder, defaultIntervalMonths, active, recipientUserIds: selectedRecipients, emailContactIds: email.contactIds, includeCategoryRecipients },
-        recomputed,
-      });
-      return saved.id;
-    }, { maxWait: 10_000, timeout: 30_000 });
-  } catch (caught) { error = failure(caught); }
-  if (error) returnTo(form, listId, { error });
+    await persistReminderList(form, actor.id, listId);
+  } catch (caught) {
+    returnTo(form, listId, { error: failure(caught) });
+  }
   refresh();
   returnTo(form, listId, { saved: "Compliance section saved." });
 }
@@ -309,34 +336,38 @@ export async function saveReminderLocationAction(form: FormData) {
   returnTo(form, listId, { saved: "Location reminder saved." });
 }
 
-export async function setReminderLocationHiddenAction(form: FormData) {
+export async function setComplianceLocationAssignedAction(form: FormData) {
   const actor = await requireReminderManager();
   const listId = text(form, "listId");
-  const id = text(form, "reminderLocationId");
-  const hidden = bool(form, "hidden");
-  let error: string | undefined;
+  const locationId = text(form, "locationId");
+  const expectedId = text(form, "reminderLocationId");
+  const assigned = text(form, "assigned");
+  if (assigned !== "0" && assigned !== "1") return {ok: false as const, error: "Choose a valid location assignment."};
+  const hidden = assigned === "0";
   try {
     await prisma.$transaction(async (tx) => {
       await lockNotificationReminderList(tx, listId);
-      let row = id ? await tx.notificationReminderLocation.findFirst({ where: { id, listId } }) : null;
-      if (!row && !id) {
-        const locationId = text(form, "locationId");
-        const [list, location] = await Promise.all([
-          tx.notificationReminderList.findUnique({ where: { id: listId }, select: { id: true } }),
-          tx.location.findFirst({ where: { id: locationId, active: true }, select: { id: true } }),
-        ]);
-        if (!list || !location) throw new ReminderInputError("Choose an active section location.");
-        row = await tx.notificationReminderLocation.upsert({ where: { listId_locationId: { listId, locationId } }, create: { listId, locationId }, update: {} });
-      }
-      if (!row) throw new ReminderInputError("This reminder row no longer exists.");
-      await tx.notificationReminderLocation.update({ where: { id: row.id }, data: { hidden } });
-      if (hidden) await pauseQueuedReminderEmails(tx, { listId, reminderLocationId: row.id });
-      await audit(tx, actor.id, "NotificationReminderLocation", row.id, hidden ? "HIDE_LOCATION" : "SHOW_LOCATION", { listId, locationId: row.locationId, before: { hidden: row.hidden }, after: { hidden } });
-    });
-  } catch (caught) { error = failure(caught); }
-  if (error) returnTo(form, listId, { error });
+      const [list, location, previous] = await Promise.all([
+        tx.notificationReminderList.findUnique({where: {id: listId}, select: {id: true}}),
+        tx.location.findFirst({where: {id: locationId, active: true}, select: {id: true}}),
+        tx.notificationReminderLocation.findUnique({where: {listId_locationId: {listId, locationId}}, select: {id: true, hidden: true}}),
+      ]);
+      if (!list || !location) throw new ReminderInputError("Choose an active section location.");
+      if (expectedId && previous?.id !== expectedId) throw new ReminderInputError("This location has changed. Refresh and try again.");
+      if (previous?.hidden === hidden) return;
+      const row = previous ?? await tx.notificationReminderLocation.create({data: {listId, locationId, hidden}});
+      // An insert trigger applies the default pause for stores 65+. This is an explicit override.
+      if (row.hidden !== hidden) await tx.notificationReminderLocation.update({where: {id: row.id}, data: {hidden}});
+      if (hidden) await pauseQueuedReminderEmails(tx, {listId, reminderLocationId: row.id});
+      await audit(tx, actor.id, "NotificationReminderLocation", row.id, hidden ? "HIDE_LOCATION" : "SHOW_LOCATION", {
+        listId, locationId, before: previous ? {hidden: previous.hidden} : null, after: {hidden},
+      });
+    }, {maxWait: 10_000, timeout: 30_000});
+  } catch (caught) {
+    return {ok: false as const, error: failure(caught)};
+  }
   refresh();
-  returnTo(form, listId, { saved: hidden ? "Location hidden and reminders paused." : "Location shown and reminders resumed." });
+  return {ok: true as const};
 }
 
 export async function saveComplianceLocationAction(form: FormData) {

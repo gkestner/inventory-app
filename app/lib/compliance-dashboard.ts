@@ -28,7 +28,7 @@ export async function loadComplianceDashboard(options: { locationIds?: string[];
         recipients: { select: recipientSelect }, emailRecipients: { select: emailSelect },
         locations: {
           where: { location: { active: true }, ...(locationIds ? { locationId: { in: locationIds } } : {}) },
-          select: { id: true, locationId: true, hidden: true, updatedAt: true, nextDueOn: true, useLocationRecipients: true,
+          select: { id: true, locationId: true, hidden: true, updatedAt: true, nextDueOn: true, useLocationRecipients: true, locationRecipientsOnly: true,
             company: { select: { name: true } }, recipients: { select: recipientSelect }, emailRecipients: { select: emailSelect } },
         },
       },

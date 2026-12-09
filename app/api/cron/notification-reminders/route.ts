@@ -17,6 +17,14 @@ export async function GET(request: NextRequest) {
   ]);
   const ok = compliance.status === "fulfilled" && lists.status === "fulfilled";
   if (!ok) console.error("[notification-reminders] One or more scheduled reminder scans failed.");
+  if (compliance.status === "fulfilled" && lists.status === "fulfilled") {
+    console.info("[notification-reminders] Scheduled scan completed", {
+      builtinScanned: compliance.value.scanned, builtinCreated: compliance.value.created,
+      customScanned: lists.value.scanned, customCreated: lists.value.notifications,
+      emailOnlyQueued: compliance.value.emailDeliveries + lists.value.emailDeliveries,
+      incomplete: lists.value.incomplete,
+    });
+  }
   return NextResponse.json({
     ok,
     compliance: compliance.status === "fulfilled" ? compliance.value : { error: "Compliance reminders temporarily unavailable." },

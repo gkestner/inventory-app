@@ -1,3 +1,4 @@
+import { isExclusiveReminderRouting } from "@/app/lib/reminder-recipients";
 import { prisma } from "@/app/lib/prisma";
 import { createNotificationForUsers } from "@/app/lib/workflow-foundations";
 import { loadMaintenancePrimaryAssignments } from "@/app/lib/preventative-maintenance";
@@ -64,7 +65,7 @@ export async function runPmComplianceReminderScan(args?: { dueSoonDays?: number 
         userIds, title, body, dedupeKey,
         href: `/maintenance/preventative-maintenance/compliance?year=${record.recordYear}`,
         type: "SCHEDULER", complianceReminderLocationId: routing.id,
-      }, { tx, scheduleEmails: false }) : [];
+      }, { tx, scheduleEmails: false, skipVacationRouting: isExclusiveReminderRouting(routing) }) : [];
       const emailEventIds = await queueReminderEmailEvents(tx, {
         contactIds, title, body, dedupeKey, referenceOn, intervalMonths,
         reminderLocationId: routing.id, complianceServiceEntryId: record.id,

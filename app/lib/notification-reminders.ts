@@ -1,3 +1,4 @@
+import { isExclusiveReminderRouting } from "@/app/lib/reminder-recipients";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma, isDemoModeActiveForRequest } from "@/app/lib/prisma";
 import { createNotificationForUsers } from "@/app/lib/workflow-foundations";
@@ -40,8 +41,8 @@ const dueWhere = (today: Date): Prisma.NotificationReminderLocationWhereInput =>
   nextDueOn: { lte: today },
   list: { active: true, complianceKind: null },
   OR: [
-    { useLocationRecipients: true, OR: hasReminderRecipients },
-    { list: { OR: hasReminderRecipients }, OR: [{ useLocationRecipients: false }, { list: { includeCategoryRecipients: true } }] },
+    { AND: [{ OR: [{ useLocationRecipients: true }, { locationRecipientsOnly: true }] }, { OR: hasReminderRecipients }] },
+    { locationRecipientsOnly: false, list: { OR: hasReminderRecipients }, OR: [{ useLocationRecipients: false }, { list: { includeCategoryRecipients: true } }] },
   ],
   location: { active: true },
 });
@@ -126,7 +127,7 @@ export async function runNotificationReminderScan(args?: { today?: Date; limit?:
           ].join("\n");
           const ids = userIds.length ? await notify({
             userIds, type: "SCHEDULER", title, body, href: "/notifications", reminderOccurrenceId: occurrence.id,
-          }, { tx, scheduleEmails: false }) : [];
+          }, { tx, scheduleEmails: false, skipVacationRouting: isExclusiveReminderRouting(row) }) : [];
           const emailEventIds = await queueReminderEmailEvents(tx, {
             contactIds, title, body, reminderLocationId: row.id, reminderOccurrenceId: occurrence.id,
             dedupeKey: `reminder:${row.id}:${dueOn}`, referenceOn: row.referenceOn, intervalMonths: months,

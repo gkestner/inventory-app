@@ -156,3 +156,18 @@
   .fieldStack { min-width: 0; }
   .fieldStack input[type="date"] { min-width: 0; }
 }
+
+.assignmentPanel { display: grid; gap: 12px; margin-top: 12px; }
+.assignmentSearch { display: grid; gap: 5px; max-width: 350px; font-size: 11px; font-weight: 750; color: var(--muted); }
+.assignmentRows { display: grid; gap: 5px; }
+.assignmentRow { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; min-width: 0; }
+.assignmentLine { display: grid; grid-template-columns: minmax(120px, 1.2fr) minmax(120px, 1fr) auto; gap: 10px; align-items: center; min-width: 0; font-size: 12px; }
+.assignmentLabel { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; cursor: pointer; overflow-wrap: anywhere; }
+.assignmentRecipients { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.assignmentRow > .routingForm { border-top: 1px solid var(--border); padding: 10px 0 5px; }
+.assignmentRow > .error { margin: 4px 0; }
+@media(max-width: 580px) {
+  .assignmentLine { grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; row-gap: 0; }
+  .assignmentRecipients { grid-column: 1; grid-row: 2; padding: 0 0 6px 26px; }
+  .assignmentLine > button { grid-column: 2; grid-row: 1 / span 2; padding: 7px; }
+}

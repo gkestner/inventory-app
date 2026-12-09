@@ -1,5 +1,5 @@
 import { prisma } from "@/app/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { appendAnnualComplianceHistory } from "@/app/lib/compliance-history";
 import { COMPLIANCE_FIELDS } from "@/app/lib/compliance-fields";
 
@@ -213,9 +213,13 @@ export function normalizePmYear(raw: string | string[] | undefined): number {
   return year;
 }
 
-export async function loadMaintenancePrimaryAssignments(scope?: { userId?: string; locationIds?: string[] }): Promise<PreventativeMaintenanceAssignment[]> {
+export async function loadMaintenancePrimaryAssignments(
+  scope?: { userId?: string; locationIds?: string[] },
+  client?: Pick<PrismaClient, "permissionTitle" | "userLocation">,
+): Promise<PreventativeMaintenanceAssignment[]> {
+  const assignments = client ? client as unknown as Pick<Db, "permissionTitle" | "userLocation"> : db;
   if (scope?.locationIds?.length === 0) return [];
-  const maintenanceTitle = await db.permissionTitle.findFirst({
+  const maintenanceTitle = await assignments.permissionTitle.findFirst({
     where: { name: { equals: "Maintenance", mode: "insensitive" }, active: true },
     select: { id: true },
   });
@@ -230,7 +234,7 @@ export async function loadMaintenancePrimaryAssignments(scope?: { userId?: strin
       : { role: "MAINTENANCE" }) },
   };
 
-  const rows = await db.userLocation.findMany({
+  const rows = await assignments.userLocation.findMany({
     where,
     orderBy: [{ user: { name: "asc" } }, { location: { name: "asc" } }],
     select: {

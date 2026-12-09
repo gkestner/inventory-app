@@ -17,6 +17,8 @@ export async function GET(request: NextRequest) {
   }
   try {
     const result = await processNotificationEmails();
+    // Counts only: never log recipients, message bodies, or SMTP settings.
+    if (result.claimed || !result.configured) console.info("[notification-email] Scheduled delivery processed", result);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch {
     console.error("[notification-email] Scheduled processing failed.");

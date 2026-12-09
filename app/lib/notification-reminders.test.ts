@@ -8,7 +8,7 @@ const date = (value: string) => new Date(`${value}T00:00:00Z`);
 type Row = {
   id: string; listId: string; locationId: string; companyId: string | null;
   hidden: boolean; referenceOn: Date | null; nextDueOn: Date | null; intervalMonths: number | null;
-  useLocationRecipients: boolean; recipients: { userId: string }[]; emailRecipients: { contactId: string }[];
+  useLocationRecipients: boolean; locationRecipientsOnly: boolean; recipients: { userId: string }[]; emailRecipients: { contactId: string }[];
   list: { name: string; active: boolean; complianceKind: "GREASE_TRAP" | null; defaultIntervalMonths: number; includeCategoryRecipients: boolean; recipients: { userId: string }[]; emailRecipients: { contactId: string }[] };
   location: { name: string; active: boolean; locationNumber: string };
   company: { name: string } | null;
@@ -17,7 +17,7 @@ type Occurrence = { id: string; reminderLocationId: string; dueOn: Date; referen
 type RecipientWhere = { recipients?: unknown; emailRecipients?: unknown };
 type Where = RecipientWhere & {
   id?: string | { gt: string }; listId?: string; hidden?: boolean; companyId?: string | null; intervalMonths?: number | null;
-  useLocationRecipients?: boolean;
+  useLocationRecipients?: boolean; locationRecipientsOnly?: boolean;
   referenceOn?: Date | { not: null } | null; nextDueOn?: Date | { lte?: Date; gt?: Date } | null;
   AND?: Where[]; OR?: Where[];
   list?: RecipientWhere & { active?: boolean; complianceKind?: "GREASE_TRAP" | null; includeCategoryRecipients?: boolean; OR?: RecipientWhere[] };
@@ -26,7 +26,7 @@ type Where = RecipientWhere & {
 function row(id = "row1"): Row {
   return {
     id, listId: "list1", locationId: `location-${id}`, companyId: "company1", hidden: false,
-    useLocationRecipients: false, recipients: [], emailRecipients: [],
+    useLocationRecipients: false, locationRecipientsOnly: false, recipients: [], emailRecipients: [],
     referenceOn: date("2025-12-31"), nextDueOn: date("2026-11-30"), intervalMonths: null,
     list: { name: "Inspections", active: true, complianceKind: null, defaultIntervalMonths: 11, includeCategoryRecipients: false, recipients: [{ userId: "user1" }], emailRecipients: [] },
     location: { name: "Main Street", active: true, locationNumber: "12" }, company: { name: "Service Company" },
@@ -36,6 +36,7 @@ function memory(rows: Row[], initialOccurrences: Occurrence[] = [], options?: { 
   const state = {
     rows, occurrences: initialOccurrences, audits: [] as unknown[],
     notifications: [] as Parameters<typeof createNotificationForUsers>[0][],
+    directRecipients: [] as boolean[],
     emailEvents: [] as (Prisma.ReminderEmailEventCreateManyInput & { id: string })[],
     deliveries: [] as Prisma.NotificationEmailDeliveryCreateManyInput[],
   };
@@ -51,6 +52,7 @@ function memory(rows: Row[], initialOccurrences: Occurrence[] = [], options?: { 
     if (where.listId && item.listId !== where.listId) return false;
     if (where.hidden !== undefined && item.hidden !== where.hidden) return false;
     if (where.useLocationRecipients !== undefined && item.useLocationRecipients !== where.useLocationRecipients) return false;
+    if (where.locationRecipientsOnly !== undefined && item.locationRecipientsOnly !== where.locationRecipientsOnly) return false;
     if (!matchesRecipients(item, where)) return false;
     if ("companyId" in where && item.companyId !== where.companyId) return false;
     if ("intervalMonths" in where && item.intervalMonths !== where.intervalMonths) return false;
@@ -136,6 +138,7 @@ function memory(rows: Row[], initialOccurrences: Occurrence[] = [], options?: { 
     assert.equal(options?.tx, db);
     assert.equal(options?.scheduleEmails, false);
     state.notifications.push(args);
+    state.directRecipients.push(options?.skipVacationRouting ?? false);
     return [`notification-${state.notifications.length}`];
   };
   const scheduled: string[][] = [];
@@ -314,4 +317,34 @@ test("location recipient override replaces section recipients and supports multi
   const fixture = memory([override]);
   await runNotificationReminderScan({ today: date("2026-11-30") }, fixture.dependencies);
   assert.deepEqual(fixture.state.notifications[0].userIds, ["local1", "local2"]);
+});
+
+test("due compliance categories isolate app and external recipients per location while legacy broadcast stays intentional", async () => {
+  const first = row("a-store");
+  const second = row("b-store");
+  const legacy = row("c-legacy-store");
+  const silent = row("d-no-recipient");
+  const paused = row("e-paused");
+  for (const [location, number, userId] of [[first, "12", "first-manager"], [second, "26", "second-manager"], [legacy, "31", "legacy-manager"], [silent, "32", ""], [paused, "36", "paused-manager"]] as const) {
+    location.location = { name: `Store ${number}`, active: true, locationNumber: number };
+    location.list.includeCategoryRecipients = true;
+    location.list.recipients = [{ userId: "old-category-default" }];
+    location.list.emailRecipients = [{ contactId: "old-category-email" }];
+    location.useLocationRecipients = true;
+    location.locationRecipientsOnly = location !== legacy;
+    location.recipients = userId ? [{ userId }] : [];
+    location.emailRecipients = userId ? [{ contactId: userId + "-external" }] : [];
+  }
+  paused.hidden = true;
+  const fixture = memory([first, second, legacy, silent, paused]);
+  const result = await runNotificationReminderScan({ today: date("2026-11-30") }, fixture.dependencies);
+  assert.equal(result.occurrences, 3);
+  assert.deepEqual(fixture.state.notifications.map(({ userIds }) => userIds), [
+    ["first-manager"], ["second-manager"], ["old-category-default", "legacy-manager"],
+  ]);
+  assert.deepEqual(fixture.state.directRecipients, [true, true, false]);
+  assert.deepEqual(fixture.state.emailEvents.map(({ reminderLocationId, contactId }) => [reminderLocationId, contactId]), [
+    [first.id, "first-manager-external"], [second.id, "second-manager-external"],
+    [legacy.id, "old-category-email"], [legacy.id, "legacy-manager-external"],
+  ]);
 });

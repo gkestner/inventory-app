@@ -2,12 +2,14 @@ import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import type { ComplianceDashboardData, ComplianceFilters } from "@/app/lib/compliance-dashboard";
 import type { ComplianceHistoryRecord } from "@/app/lib/compliance-history-fields";
-import { DEFAULT_REMINDER_MONTHS, formatReminderDate, reminderSchedule, reminderToday } from "@/app/lib/reminder-dates";
+import { formatReminderDate, reminderSchedule, reminderToday } from "@/app/lib/reminder-dates";
 import { reminderDeliveryRecipients } from "@/app/lib/reminder-email-events";
-import { saveCategoryRecipientsAction, saveReminderListAction, setReminderListActiveAction } from "@/app/admin/notification-reminders/actions";
+import { saveCategoryRecipientsAction, saveReminderListAction, setReminderListActiveAction, saveComplianceRoutingAction, setComplianceLocationAssignedAction } from "@/app/admin/notification-reminders/actions";
 import PendingButton from "@/app/admin/notification-reminders/PendingButton";
 import RecipientPicker, { RecipientDirectory } from "./RecipientPicker";
 import FormContext from "./ComplianceContextFields";
+import CreateComplianceSection from "./CreateComplianceSection";
+import ComplianceLocationAssignments from "./ComplianceLocationAssignments";
 import EmailRecipientField from "./EmailRecipientField";
 import ComplianceLocation, { type ComplianceStatus } from "./ComplianceLocation";
 import styles from "./compliance.module.css";
@@ -19,6 +21,7 @@ type EmailLink = { contactId: string; contact?: { email: string } };
 const addresses = (links: EmailLink[]) => links.flatMap(({ contact }) => contact ? [contact.email] : []);
 const assignedCount = (section: Section) => section.recipients.length + section.emailRecipients.length;
 type Row = { location: Location; setting?: Setting; latest?: ComplianceHistoryRecord; due: Date | null; status: ComplianceStatus; hidden: boolean };
+const locationLabel = ({locationNumber, name}: Location) => locationNumber ? `${locationNumber} · ${name}` : name;
 type Props = { data: ComplianceDashboardData; year: number; editable: boolean; actorId?: string; filters: ComplianceFilters; feedback?: { error?: string; saved?: string }; emailConfigured?: boolean; canViewHistory?: boolean; expanded?: { sectionId: string; locationId: string } };
 
 function sectionRows(section: Section, locations: Location[], latestByLocation: Map<string, ComplianceHistoryRecord>, today: Date): Row[] {
@@ -43,7 +46,7 @@ function matches(row: Row, section: Section, filters: ComplianceFilters, query: 
   return `${section.name} ${section.description ?? ""} ${row.location.name} ${row.location.locationNumber ?? ""} ${company ?? ""}`.toLowerCase().includes(query);
 }
 
-export default function ComplianceDashboard({ data, year, editable, actorId, filters, feedback, emailConfigured, canViewHistory = false, expanded }: Props) {
+export default function ComplianceDashboard({ data, year, editable, filters, feedback, emailConfigured, canViewHistory = false, expanded }: Props) {
   const today = reminderToday();
   const number = (location: Location) => location.locationNumber && Number.isFinite(Number(location.locationNumber)) ? Number(location.locationNumber) : Number.MAX_SAFE_INTEGER;
   const locations = [...data.locations].sort((a, b) => number(a) - number(b) || a.name.localeCompare(b.name));
@@ -58,7 +61,7 @@ export default function ComplianceDashboard({ data, year, editable, actorId, fil
   const visibleLocations = new Set<string>();
   let overdue = 0;
   let dueSoon = 0;
-  const sections: { section: Section; counts: Record<ComplianceStatus, number>; filtered: Row[] }[] = [];
+  const sections: { section: Section; counts: Record<ComplianceStatus, number>; filtered: Row[]; rows: Row[] }[] = [];
   for (const section of data.sections) {
     const counts = { overdue: 0, soon: 0, scheduled: 0, missing: 0, paused: 0 };
     const rows = sectionRows(section, locations, latest, today);
@@ -68,7 +71,7 @@ export default function ComplianceDashboard({ data, year, editable, actorId, fil
     }
     overdue += counts.overdue;
     dueSoon += counts.soon;
-    sections.push({ section, counts, filtered: rows.filter((row) => matches(row, section, filters, query)) });
+    sections.push({ section, counts, rows, filtered: rows.filter((row) => matches(row, section, filters, query)) });
   }
   const visible = sections.filter(({ filtered }) => filtered.length > 0 || (editable && !query && filters.status === "all"));
   const basePath = editable ? "/admin/preventative-maintenance/compliance" : "/maintenance/preventative-maintenance/compliance";
@@ -93,30 +96,15 @@ export default function ComplianceDashboard({ data, year, editable, actorId, fil
       <button type="submit" className={styles.primary}>Apply filters</button>
       {(filters.q || filters.status !== "all" || filters.showHidden) && <Link href={`${basePath}?year=${year}`} className={styles.textButton}>Reset</Link>}
     </form>
-    {editable && <details className={styles.addSection}>
-      <summary><span aria-hidden="true">＋</span> Add a compliance section <small>Inspections, testing, servicing, and renewals</small></summary>
-      <form action={saveReminderListAction} className={styles.settingsForm}>
-        <FormContext year={year} showHidden={filters.showHidden} />
-        <input type="hidden" name="active" value="on" />
-        <input type="hidden" name="includeCategoryRecipients" value="1" />
-        <label>Section name<input name="name" required maxLength={160} placeholder="e.g. Fire extinguisher testing" /></label>
-        <label>Repeat every (months)<input name="defaultIntervalMonths" type="number" min="1" max="120" defaultValue={DEFAULT_REMINDER_MONTHS} required /></label>
-        <label className={styles.full}>Description<textarea name="description" maxLength={500} rows={2} placeholder="What should be checked or recorded?" /></label>
-        <input type="hidden" name="sortOrder" value={1000} />
-        <div className={styles.full}><RecipientPicker selectedIds={actorId ? [actorId] : []} label="Category recipients" /></div>
-        <EmailRecipientField />
-        <p className={`${styles.muted} ${styles.full}`}>These users and email addresses receive reminders for every location with reminders on. Each location can also have its own recipients.</p>
-        <div><PendingButton className={styles.primary}>Create section</PendingButton></div>
-      </form>
-    </details>}
+    {editable && <CreateComplianceSection locations={locations} />}
     <div className={styles.sectionIntro}><h2>Your sections <span>{visible.length}</span></h2><p>Open a section, then a location to see its last entry or add a new one.</p></div>
     {editable && <datalist id="compliance-company-names">{data.companies.map((company) => <option key={company.id} value={company.name} />)}</datalist>}
     <div className={styles.sections}>
-      {visible.map(({ section, counts, filtered }) => <details key={section.id} id={`section-${section.id}`} className={styles.section} open={expanded?.sectionId === section.id || undefined}>
+      {visible.map(({ section, counts, rows, filtered }) => <details key={section.id} id={`section-${section.id}`} className={styles.section} open={expanded?.sectionId === section.id || undefined}>
         <summary className={styles.sectionSummary}>
           <span className={styles.sectionIcon} aria-hidden="true">{section.complianceKind === "GREASE_TRAP" ? "G" : section.complianceKind === "BACKFLOW" ? "B" : section.complianceKind === "BOILER" ? "T" : section.name.slice(0, 1).toUpperCase()}</span>
           <span className={styles.sectionTitle}><strong>{section.name}</strong><small>{section.description || "Service entries and recurring reminders"}</small></span>
-          <span className={styles.summaryStats}><span>{filtered.length} locations</span><span>{assignedCount(section) ? `${assignedCount(section)} category recipient${assignedCount(section) === 1 ? "" : "s"}` : "Location maintenance team"}</span></span>
+          <span className={styles.summaryStats}><span>{filtered.length} locations</span><span>{assignedCount(section) ? `${assignedCount(section)} category recipient${assignedCount(section) === 1 ? "" : "s"}` : section.complianceKind ? "Location maintenance team" : "Location-specific recipients"}</span></span>
           <span className={styles.summaryBadges}>{!section.active ? <span className={styles.pausedBadge}>Paused</span> : <>{counts.overdue > 0 && <span className={styles.dangerBadge}>{counts.overdue} overdue</span>}{counts.soon > 0 && <span className={styles.warningBadge}>{counts.soon} due soon</span>}{counts.missing > 0 && <span className={styles.pausedBadge}>{counts.missing} need review</span>}{!(counts.overdue || counts.soon || counts.missing) && <span className={styles.goodBadge}>No urgent items</span>}</>}</span>
           <span className={styles.expandIcon} aria-hidden="true">＋</span>
         </summary>
@@ -124,6 +112,12 @@ export default function ComplianceDashboard({ data, year, editable, actorId, fil
           <div className={styles.sectionGuide}><p>Latest service entries are shown across all years. Add a new entry to keep the previous one in history. Blank intervals use <strong>{section.defaultIntervalMonths} months</strong>.</p>
             <div className={styles.headerLinks}>{canViewHistory && <Link prefetch={false} className={styles.button} href={`/admin/reports/compliance-history?sectionId=${encodeURIComponent(section.id)}`}>Section history</Link>}{editable && <form action={setReminderListActiveAction}><FormContext listId={section.id} year={year} showHidden={filters.showHidden} /><input type="hidden" name="active" value={section.active ? "false" : "true"} /><PendingButton className={styles.button}>{section.active ? "Pause section" : "Resume section"}</PendingButton></form>}</div>
           </div>
+          {editable && <ComplianceLocationAssignments listId={section.id} active={section.active}
+            saveAssignment={setComplianceLocationAssignedAction} saveRecipients={saveComplianceRoutingAction}
+            rows={rows.map(({ location, setting, hidden }) => ({
+              id: location.id, label: locationLabel(location), assigned: !hidden, reminderLocationId: setting?.id,
+              ...locationRecipients(section, setting, assignments.get(location.id), true),
+            }))} />}
           {editable && <CategoryRecipients section={section} year={year} showHidden={filters.showHidden} />}
           {editable && <details className={styles.sectionSettings}>
             <summary>Edit category details</summary>
@@ -141,14 +135,14 @@ export default function ComplianceDashboard({ data, year, editable, actorId, fil
             {filtered.map((row) => {
               const open = expanded?.sectionId === section.id && expanded.locationId === row.location.id;
               const token = editable ? randomUUID() : undefined;
-              return <ComplianceLocation key={`${row.location.id}:${row.setting?.updatedAt.toISOString() ?? ""}:${row.latest?.id ?? ""}:${open ? token : ""}`}
-                listId={section.id} locationId={row.location.id} reminderLocationId={row.setting?.id} label={`${row.location.locationNumber ? `${row.location.locationNumber} · ` : ""}${row.location.name}`}
+              return <ComplianceLocation key={`${row.location.id}:${row.latest?.id ?? ""}`}
+                listId={section.id} locationId={row.location.id} reminderLocationId={row.setting?.id} label={locationLabel(row.location)}
                 kind={section.complianceKind} latest={row.latest} due={row.due ? formatReminderDate(row.due) : null} status={row.status} hidden={row.hidden}
                 editable={editable} canViewHistory={canViewHistory} expanded={open} submissionToken={token} year={year} showHidden={filters.showHidden} defaultMonths={section.defaultIntervalMonths}
                 {...locationRecipients(section, row.setting, assignments.get(row.location.id), editable)} />;
             })}
           </div> : <p className={styles.muted}>No visible locations. Select Include hidden to review paused locations.</p>}
-          <p className={styles.sectionFootnote}>{editable ? "Locations numbered 65 and above start hidden and paused. Use Include hidden and Show & resume to turn one back on." : "Your view is limited to your assigned maintenance locations."}</p>
+          <p className={styles.sectionFootnote}>{editable ? "Use Manage locations & notifications to change assignments or set recipients. Unassigned locations retain their service history." : "Your view is limited to your assigned maintenance locations."}</p>
         </div>
       </details>)}
       {visible.length === 0 && <div className={styles.empty}><strong>No matching records</strong><p>Try clearing filters or including hidden locations.</p></div>}
@@ -159,18 +153,18 @@ export default function ComplianceDashboard({ data, year, editable, actorId, fil
 
 function CategoryRecipients({ section, year, showHidden }: { section: Section; year: number; showHidden: boolean }) {
   const count = assignedCount(section);
-  const all = section.includeCategoryRecipients || !count;
+  const all = section.includeCategoryRecipients;
   return <details className={styles.sectionSettings}>
-    <summary>Assign category recipients {count > 0 && <span className={styles.count}>{count} assigned · {section.includeCategoryRecipients ? "all locations" : "category defaults"}</span>}</summary>
+    <summary>Assign category recipients {count > 0 && <span className={styles.count}>{count} assigned · {section.includeCategoryRecipients ? "includes legacy copies" : "category defaults"}</span>}</summary>
     <form key={section.updatedAt.toISOString()} action={saveCategoryRecipientsAction} className={styles.settingsForm} aria-label={`${section.name} category recipients`}>
       <FormContext listId={section.id} year={year} showHidden={showHidden} />
       <div className={styles.full}><RecipientPicker selectedIds={section.recipients.map(({ userId }) => userId)} label="Choose category recipients" /></div>
       <EmailRecipientField addresses={addresses(section.emailRecipients)} />
       <label className={styles.full}>Apply to<select name="includeCategoryRecipients" defaultValue={all ? "1" : "0"}>
-        <option value="1">All locations, keeping location recipients</option>
+        <option value="1">Also copy on legacy location assignments</option>
         <option value="0">Only locations without their own recipients</option>
       </select></label>
-      <p className={`${styles.muted} ${styles.full}`}>All locations includes these recipients alongside any location recipients. Hidden and paused locations stay paused.{section.complianceKind ? " If no app users are selected, locations without overrides still notify their primary maintenance team." : " Choose an app user or enter an email address."}</p>
+      <p className={`${styles.muted} ${styles.full}`}>New or updated location-specific selections always override category defaults. Unassigned and paused locations do not send reminders.{section.complianceKind ? " If no app users are selected, locations without overrides still notify their primary maintenance team." : " If no defaults are set, choose recipients for each assigned location."}</p>
       <div><PendingButton className={styles.primary}>Save category recipients</PendingButton></div>
     </form>
   </details>;
@@ -182,8 +176,8 @@ function locationRecipients(section: Section, setting: Setting | undefined, fall
   const names = new Map(fallback.map(({ userId, userName }) => [userId, userName]));
   for (const { userId, user } of [...section.recipients, ...location]) names.set(userId, user.active ? user.name : "Inactive user");
   const locationEmails = setting?.emailRecipients ?? [];
-  const { userIds, contactIds } = reminderDeliveryRecipients(section, { recipients: location, emailRecipients: locationEmails, useLocationRecipients }, fallback.map(({ userId }) => userId));
+  const { userIds, contactIds } = reminderDeliveryRecipients(section, { recipients: location, emailRecipients: locationEmails, useLocationRecipients, locationRecipientsOnly: setting?.locationRecipientsOnly ?? false }, fallback.map(({ userId }) => userId));
   return { recipientNames: userIds.map((id) => names.get(id) ?? "Inactive user"), recipientIds: editable ? location.map(({ userId }) => userId) : [], useLocationRecipients,
-    hasCategoryRecipients: assignedCount(section) > 0, includeCategoryRecipients: section.includeCategoryRecipients,
+    hasCategoryRecipients: assignedCount(section) > 0, includeCategoryRecipients: section.includeCategoryRecipients && !setting?.locationRecipientsOnly,
     locationEmails: editable ? addresses(locationEmails) : [], effectiveEmailCount: contactIds.length };
 }

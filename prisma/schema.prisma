@@ -1061,6 +1061,7 @@ model NotificationReminderLocation {
   intervalMonths Int?
   hidden Boolean @default(false)
   useLocationRecipients Boolean @default(false)
+  locationRecipientsOnly Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   occurrences NotificationReminderOccurrence[]

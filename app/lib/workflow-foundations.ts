@@ -1,3 +1,4 @@
+import { notificationRoutedUserIds } from "@/app/lib/notification-user-routing";
 import { prisma } from "@/app/lib/prisma";
 import { scheduleNotificationEmails } from "@/app/lib/notification-email";
 import { loadNotificationOversightRecipients } from "@/app/lib/notification-oversight";
@@ -12,11 +13,6 @@ import {
 } from "@/app/lib/permission-constants";
 
 type AnyRecord = Record<string, unknown>;
-
-type VacationRoutingPreference = {
-  enabled: boolean;
-  forwardToUserIds: string[];
-};
 
 export type CompatDb = {
   pmSchedule?: {
@@ -112,11 +108,11 @@ export async function createNotificationForUsers(args: {
   dedupeKey?: string;
   reminderOccurrenceId?: string;
   complianceReminderLocationId?: string;
-}, options?: { tx?: Prisma.TransactionClient; scheduleEmails?: boolean }): Promise<string[]> {
+}, options?: { tx?: Prisma.TransactionClient; scheduleEmails?: boolean; skipVacationRouting?: boolean }): Promise<string[]> {
   const db = options?.tx ?? prisma;
   if (!db.notification?.create) return [];
 
-  const recipientIds = await resolveNotificationRecipients(args.userIds, args.requiredPermission, db);
+  const recipientIds = await resolveNotificationRecipients(args.userIds, args.requiredPermission, db, options?.skipVacationRouting);
   if (recipientIds.length === 0) return [];
 
   const preferences = await db.user.findMany({
@@ -165,79 +161,12 @@ export async function createNotificationForUsers(args: {
   return notificationIds;
 }
 
-async function resolveNotificationRecipients(userIds: string[], requiredPermission?: Permission, db: Pick<PrismaClient, "user"> = prisma): Promise<string[]> {
-  const baseIds = Array.from(new Set(userIds.map((x) => String(x ?? "").trim()).filter(Boolean)));
-  if (baseIds.length === 0) return [];
-
-  const sourceUsers = db.user?.findMany
-    ? await db.user.findMany({
-        where: { id: { in: baseIds } },
-        select: { id: true, active: true, uiPreferences: true },
-      })
-    : [];
-
-  const sourceById = new Map(sourceUsers.map((u) => [u.id, u] as const));
-  const candidateIds = new Set<string>();
-
-  for (const baseId of baseIds) {
-    const source = sourceById.get(baseId);
-    if (source && !source.active) continue;
-
-    const vacationRouting = parseVacationRoutingPreference(source?.uiPreferences);
-    if (!vacationRouting.enabled || vacationRouting.forwardToUserIds.length === 0) {
-      candidateIds.add(baseId);
-      continue;
-    }
-
-    for (const userId of vacationRouting.forwardToUserIds) {
-      if (userId !== baseId) candidateIds.add(userId);
-    }
-  }
-
-  if (candidateIds.size === 0) return [];
-  const candidateList = Array.from(candidateIds);
-
-  const activeCandidates = db.user?.findMany
-    ? await db.user.findMany({
-        where: { id: { in: candidateList }, active: true },
-        select: { id: true, active: true, uiPreferences: true },
-      })
-    : candidateList.map((id) => ({ id, active: true, uiPreferences: null }));
-
-  const activeCandidateIds = new Set(activeCandidates.map((u) => u.id));
+async function resolveNotificationRecipients(userIds: string[], requiredPermission: Permission | undefined, db: Pick<PrismaClient, "user">, skipVacationRouting = false): Promise<string[]> {
+  const candidates = await notificationRoutedUserIds(userIds, db, skipVacationRouting);
+  if (!requiredPermission) return candidates;
   const permitted: string[] = [];
-  for (const userId of candidateList) {
-    if (!activeCandidateIds.has(userId)) continue;
-    if (await canUserReceiveNotification(userId, requiredPermission)) {
-      permitted.push(userId);
-    }
-  }
+  for (const userId of candidates) if (await canUserReceiveNotification(userId, requiredPermission)) permitted.push(userId);
   return permitted;
-}
-
-function parseVacationRoutingPreference(value: unknown): VacationRoutingPreference {
-  const fallback: VacationRoutingPreference = { enabled: false, forwardToUserIds: [] };
-  if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
-
-  const root = value as Record<string, unknown>;
-  const notifications = root.notifications;
-  if (!notifications || typeof notifications !== "object" || Array.isArray(notifications)) return fallback;
-
-  const routingRaw = (notifications as Record<string, unknown>).vacationRouting;
-  if (!routingRaw || typeof routingRaw !== "object" || Array.isArray(routingRaw)) return fallback;
-
-  const routing = routingRaw as Record<string, unknown>;
-  const enabled = routing.enabled === true;
-  const rawUsers = Array.isArray(routing.forwardToUserIds) ? routing.forwardToUserIds : [];
-  const forwardToUserIds = Array.from(
-    new Set(
-      rawUsers
-        .map((x) => String(x ?? "").trim())
-        .filter((x) => x.length > 0)
-    )
-  );
-
-  return { enabled, forwardToUserIds };
 }
 
 const NOTIFICATION_GATE_PERMISSIONS: Permission[] = [

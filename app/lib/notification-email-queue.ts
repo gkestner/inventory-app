@@ -1,3 +1,5 @@
+import { loadMaintenancePrimaryAssignments } from "@/app/lib/preventative-maintenance";
+import { notificationRoutedUserIds } from "@/app/lib/notification-user-routing";
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { latestComplianceRecords } from "@/app/lib/compliance-history-fields";
@@ -6,7 +8,7 @@ import { isNotificationOversightAdministrator } from "@/app/lib/notification-ove
 import { loadNotificationOversightRecipients } from "@/app/lib/notification-oversight";
 import { reminderSchedule } from "@/app/lib/reminder-dates";
 import { reminderEmailAccountExists } from "@/app/lib/reminder-email-contacts";
-import { reminderRecipientIds } from "@/app/lib/reminder-recipients";
+import { isExclusiveReminderRouting, reminderRecipientIds } from "@/app/lib/reminder-recipients";
 
 export const MAX_NOTIFICATION_EMAIL_ATTEMPTS = 5;
 const LEASE_MS = 5 * 60_000;
@@ -15,6 +17,14 @@ const reminderState = {
   hidden: true,
   list: { select: { active: true } },
   location: { select: { active: true } },
+} as const;
+const reminderUserRouting = {
+  ...reminderState,
+  locationId: true,
+  useLocationRecipients: true,
+  locationRecipientsOnly: true,
+  recipients: { select: { userId: true } },
+  list: { select: { active: true, complianceKind: true, includeCategoryRecipients: true, recipients: { select: { userId: true } } } },
 } as const;
 const reminderTiming = {
   ...reminderState,
@@ -30,8 +40,12 @@ const EMAIL_JOB_INCLUDE = {
   } },
   notification: { include: {
     user: { select: { id: true, name: true, email: true } },
-    complianceReminderLocation: { select: reminderState },
-    reminderOccurrence: { include: { reminderLocation: { select: reminderTiming } } },
+    complianceReminderLocation: { select: reminderUserRouting },
+    reminderOccurrence: { include: { reminderLocation: { select: {
+      ...reminderTiming,
+      ...reminderUserRouting,
+      list: { select: { ...reminderTiming.list.select, ...reminderUserRouting.list.select } },
+    } } } },
   } },
   reminderEmailEvent: { include: {
     contact: { select: { email: true } },
@@ -40,6 +54,7 @@ const EMAIL_JOB_INCLUDE = {
     reminderLocation: { select: {
       ...reminderTiming,
       useLocationRecipients: true,
+      locationRecipientsOnly: true,
       emailRecipients: { select: { contactId: true } },
       list: { select: {
         ...reminderTiming.list.select,
@@ -51,13 +66,32 @@ const EMAIL_JOB_INCLUDE = {
   } },
 } as const satisfies Prisma.NotificationEmailDeliveryInclude;
 type EmailJob = Prisma.NotificationEmailDeliveryGetPayload<{ include: typeof EMAIL_JOB_INCLUDE }>;
-type QueueDb = Pick<PrismaClient, "notificationEmailDelivery" | "complianceServiceEntry" | "$queryRaw" | "$transaction">;
+type QueueDb = Pick<PrismaClient, "notificationEmailDelivery" | "complianceServiceEntry" | "user" | "permissionTitle" | "userLocation" | "$queryRaw" | "$transaction">;
 type ReminderState = Prisma.NotificationReminderLocationGetPayload<{ select: typeof reminderState }>;
 type ReminderTiming = Prisma.NotificationReminderLocationGetPayload<{ select: typeof reminderTiming }>;
 type ReminderSnapshot = { referenceOn: Date; intervalMonths: number };
 
 function paused(reminder: ReminderState) {
   return reminder.hidden || !reminder.list.active || !reminder.location.active;
+}
+
+async function allowsUserForPrimaryReminder(db: QueueDb, reminder: Prisma.NotificationReminderLocationGetPayload<{ select: typeof reminderUserRouting }>, userId: string) {
+  // Use the current configuration rather than the historical recipient of the
+  // notification. Assignment changes can occur while an email waits to send.
+  const exclusive = isExclusiveReminderRouting(reminder);
+  if (exclusive) return reminder.recipients.some((recipient) => recipient.userId === userId);
+  const sectionIds = reminder.list.recipients.map(({ userId }) => userId);
+  const fallback = reminder.list.complianceKind && !reminder.useLocationRecipients && !sectionIds.length ?
+    (await loadMaintenancePrimaryAssignments({ locationIds: [reminder.locationId] }, db)).map(({ userId }) => userId) : [];
+  const selected = reminderRecipientIds({
+    sectionIds,
+    locationIds: reminder.recipients.map(({ userId }) => userId),
+    fallbackIds: fallback,
+    useLocationRecipients: reminder.useLocationRecipients,
+    includeCategoryRecipients: reminder.list.includeCategoryRecipients,
+    locationRecipientsOnly: reminder.locationRecipientsOnly,
+  });
+  return (await notificationRoutedUserIds(selected, db)).includes(userId);
 }
 
 function sameTiming(snapshot: ReminderSnapshot, date: Date | null, months: number) {
@@ -77,6 +111,7 @@ async function canSendExternalReminder(db: QueueDb, event: NonNullable<EmailJob[
     locationIds: reminder.emailRecipients.map(({ contactId }) => contactId),
     useLocationRecipients: reminder.useLocationRecipients,
     includeCategoryRecipients: reminder.list.includeCategoryRecipients,
+    locationRecipientsOnly: reminder.locationRecipientsOnly,
   });
   if (!contacts.includes(event.contactId)) return false;
 
@@ -118,8 +153,12 @@ async function canSendJob(db: QueueDb, job: EmailJob) {
 
   if (!notification || job.recipientUserId !== notification.userId || notification.deletedAt) return false;
   const { reminderOccurrence, complianceReminderLocation } = notification;
-  return !(reminderOccurrence && !currentCustomSchedule(reminderOccurrence.reminderLocation, reminderOccurrence)) &&
-    !(complianceReminderLocation && paused(complianceReminderLocation));
+  return !(reminderOccurrence && (
+    !currentCustomSchedule(reminderOccurrence.reminderLocation, reminderOccurrence) ||
+    !await allowsUserForPrimaryReminder(db, reminderOccurrence.reminderLocation, recipient.id)
+  )) && !(complianceReminderLocation && (
+    paused(complianceReminderLocation) || !await allowsUserForPrimaryReminder(db, complianceReminderLocation, recipient.id)
+  ));
 }
 
 async function queueAcceptedExternalOversight(tx: Prisma.TransactionClient, event: NonNullable<EmailJob["reminderEmailEvent"]>) {

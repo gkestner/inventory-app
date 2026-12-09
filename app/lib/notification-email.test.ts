@@ -9,6 +9,15 @@ type FakeRecipient = {
   roles: { role: { name: string; isSystem: boolean } }[];
   notificationOversightSubscription?: { enabled: boolean } | null;
 };
+type FakeRouting = {
+  hidden: boolean;
+  locationId: string;
+  location: { active: boolean };
+  useLocationRecipients: boolean;
+  locationRecipientsOnly: boolean;
+  recipients: { userId: string }[];
+  list: { active: boolean; complianceKind: string | null; includeCategoryRecipients: boolean; recipients: { userId: string }[] };
+};
 type FakeJob = {
   id: string;
   notificationId: string;
@@ -25,10 +34,9 @@ type FakeJob = {
   messageId?: string | null;
   notification: {
     id: string; userId: string; emailedAt: Date | null; deletedAt: Date | null; user: { active: boolean; notificationEmailEnabled: boolean };
-    complianceReminderLocation?: { hidden: boolean; list: { active: boolean }; location: { active: boolean } } | null;
-    reminderOccurrence?: { referenceOn: Date; intervalMonths: number; reminderLocation: {
-      hidden: boolean; referenceOn: Date | null; intervalMonths: number | null;
-      list: { active: boolean; defaultIntervalMonths: number }; location: { active: boolean };
+    complianceReminderLocation?: FakeRouting | null;
+    reminderOccurrence?: { referenceOn: Date; intervalMonths: number; reminderLocation: FakeRouting & {
+      referenceOn: Date | null; intervalMonths: number | null; list: { defaultIntervalMonths: number };
     } };
   };
 };
@@ -40,6 +48,7 @@ type FakeExternalEvent = {
   emailDeliveries: { id: string }[];
   reminderLocation: {
     hidden: boolean; referenceOn: Date | null; intervalMonths: number | null; useLocationRecipients: boolean;
+    locationRecipientsOnly: boolean;
     location: { active: boolean }; emailRecipients: { contactId: string }[];
     list: { active: boolean; complianceKind: string | null; defaultIntervalMonths: number; includeCategoryRecipients: boolean; emailRecipients: { contactId: string }[] };
   };
@@ -60,6 +69,8 @@ function job(id = "n1", overrides: Partial<FakeJob> = {}): FakeJob {
 }
 function database(jobs: TestJob[], options: {
   accounts?: string[]; observers?: FakeRecipient[];
+  vacation?: Record<string, string[]>;
+  fallbackByLocation?: Record<string, string[]>;
   history?: { id: string; reminderLocationId: string; serviceDate: string; intervalText: string | null; recordedAt: Date }[];
 } = {}) {
   type Where = { id?: string; notificationId?: string | { in: string[] }; status?: string; claimToken?: string; attempts?: { lt?: number; gte?: number }; leaseExpiresAt?: { lte: Date }; nextAttemptAt?: { lte: Date }; OR?: Where[] };
@@ -104,6 +115,19 @@ function database(jobs: TestJob[], options: {
         return { count: data.length };
       },
     },
+    user: { async findMany({ where }: { where: { id: { in: string[] } } }) {
+      return where.id.in.map((id) => ({
+        id, active: true,
+        uiPreferences: options.vacation?.[id] ? { notifications: { vacationRouting: { enabled: true, forwardToUserIds: options.vacation[id] } } } : null,
+      }));
+    } },
+    permissionTitle: { async findFirst() { return null; } },
+    userLocation: { async findMany({ where }: { where: { locationId: { in: string[] } } }) {
+      return where.locationId.in.flatMap((locationId) => (options.fallbackByLocation?.[locationId] ?? []).map((id) => ({
+        locationId, location: { id: locationId, name: locationId },
+        user: { id, name: id, email: id + "@example.invalid" },
+      })));
+    } },
     notification: { async update({ where, data }: { where: { id: string }; data: { emailedAt: Date } }) {
       const notification = jobs.find((row) => row.notificationId === where.id)?.notification;
       assert.ok(notification);
@@ -244,7 +268,12 @@ function reminderJob(id: string) {
   const row = job(id);
   row.notification.reminderOccurrence = {
     referenceOn: new Date("2025-12-01T00:00:00Z"), intervalMonths: 11,
-    reminderLocation: { hidden: false, referenceOn: new Date("2025-12-01T00:00:00Z"), intervalMonths: null, list: { active: true, defaultIntervalMonths: 11 }, location: { active: true } },
+    reminderLocation: {
+      hidden: false, locationId: `location-${id}`, referenceOn: new Date("2025-12-01T00:00:00Z"), intervalMonths: null,
+      useLocationRecipients: false, locationRecipientsOnly: false, recipients: [],
+      list: { active: true, complianceKind: null, defaultIntervalMonths: 11, includeCategoryRecipients: false, recipients: [{ userId: row.recipientUserId }] },
+      location: { active: true },
+    },
   };
   return row;
 }
@@ -350,7 +379,10 @@ test("oversight mail includes full original details, actual recipient, type, tim
 
 test("built-in compliance pause suppresses primary mail while preserving delivered-event oversight", async () => {
   const primary = job("builtin-compliance");
-  primary.notification.complianceReminderLocation = { hidden: true, list: { active: true }, location: { active: true } };
+  primary.notification.complianceReminderLocation = {
+    hidden: true, locationId: "location-paused", list: { active: true, complianceKind: "GREASE_TRAP", includeCategoryRecipients: false, recipients: [] },
+    location: { active: true }, useLocationRecipients: false, locationRecipientsOnly: false, recipients: [],
+  };
   const oversight = oversightJob(primary);
   await runNotificationEmailQueue({ db: database([primary, oversight]), send: async (delivery) => {
     assert.equal(delivery.kind, "OVERSIGHT");
@@ -374,7 +406,7 @@ function externalJob(id: string, kind: "CUSTOM" | "GREASE_TRAP" = "CUSTOM"): Fak
       emailDeliveries: [],
       reminderLocation: {
         hidden: false, location: { active: true }, referenceOn, intervalMonths: null,
-        useLocationRecipients: false, emailRecipients: [],
+        useLocationRecipients: false, locationRecipientsOnly: false, emailRecipients: [],
         list: { active: true, complianceKind: kind === "CUSTOM" ? null : kind, defaultIntervalMonths: 11,
           includeCategoryRecipients: false, emailRecipients: [{ contactId }] },
       },
@@ -459,4 +491,74 @@ test("external SMTP acceptance creates independent, eligible oversight copies", 
   const sent: string[] = [];
   await runNotificationEmailQueue({ db, send: async ({ id }) => { sent.push(id); return { messageId: "oversight-accepted" }; } });
   assert.deepEqual(sent, [`${success.id}-owner`]);
+});
+
+test("store-only emails recheck active assignment before SMTP, including after reset, and do not forward", async () => {
+  const kept = reminderJob("same-store");
+  const removed = reminderJob("other-store");
+  const reset = reminderJob("restored-default");
+  const legitimateDefault = reminderJob("legitimate-default");
+  const forwarded = reminderJob("legacy-forward");
+  for (const row of [kept, removed]) {
+    const reminder = row.notification.reminderOccurrence!.reminderLocation;
+    reminder.list.includeCategoryRecipients = true;
+    reminder.useLocationRecipients = true;
+    reminder.locationRecipientsOnly = true;
+    reminder.recipients = [{ userId: kept.recipientUserId }];
+  }
+  reset.notification.reminderOccurrence!.reminderLocation.list.recipients = [{ userId: legitimateDefault.recipientUserId }];
+  forwarded.notification.reminderOccurrence!.reminderLocation.list.recipients = [{ userId: "legacy-assigner" }];
+  const delivered: string[] = [];
+  await runNotificationEmailQueue({
+    db: database([kept, removed, reset, legitimateDefault, forwarded], {
+      vacation: { [kept.recipientUserId]: [removed.recipientUserId], "legacy-assigner": [forwarded.recipientUserId] },
+    }),
+    send: async ({ id }) => { delivered.push(id); return { messageId: "accepted" }; },
+  });
+  assert.deepEqual(delivered.sort(), [kept.id, legitimateDefault.id, forwarded.id].sort());
+  assert.equal(removed.status, "SKIPPED");
+  assert.equal(reset.status, "SKIPPED");
+});
+
+test("builtin compliance uses only its own store's current fallback and honors direct overrides", async () => {
+  const eligible = job("main-store");
+  const misplaced = job("different-store");
+  const explicit = job("direct-store");
+  for (const row of [eligible, misplaced, explicit]) {
+    row.notification.complianceReminderLocation = {
+      hidden: false, locationId: row === explicit ? "direct" : "main",
+      list: { active: true, complianceKind: "GREASE_TRAP", includeCategoryRecipients: true, recipients: [] },
+      location: { active: true },
+      useLocationRecipients: row === explicit, locationRecipientsOnly: row === explicit,
+      recipients: row === explicit ? [{ userId: row.recipientUserId }] : [],
+    };
+  }
+  const delivered: string[] = [];
+  await runNotificationEmailQueue({
+    db: database([eligible, misplaced, explicit], {
+      fallbackByLocation: { main: [eligible.recipientUserId], other: [misplaced.recipientUserId] },
+      vacation: { [explicit.recipientUserId]: [misplaced.recipientUserId] },
+    }),
+    send: async ({ id }) => { delivered.push(id); return { messageId: "accepted" }; },
+  });
+  assert.deepEqual(delivered.sort(), [eligible.id, explicit.id].sort());
+  assert.equal(misplaced.status, "SKIPPED");
+});
+
+test("explicit store-only external recipients suppress the old category address even when it remains set", async () => {
+  const obsolete = externalJob("external-category-obsolete");
+  const selected = externalJob("external-location-selected");
+  for (const row of [obsolete, selected]) {
+    const reminder = row.reminderEmailEvent.reminderLocation;
+    reminder.locationRecipientsOnly = true;
+    reminder.useLocationRecipients = true;
+    reminder.list.includeCategoryRecipients = true;
+    reminder.emailRecipients = [{ contactId: selected.reminderEmailEvent.contactId }];
+  }
+  const delivered: string[] = [];
+  await runNotificationEmailQueue({ db: database([obsolete, selected]), send: async ({ id }) => {
+    delivered.push(id); return { messageId: "accepted" };
+  } });
+  assert.deepEqual(delivered, [selected.id]);
+  assert.equal(obsolete.status, "SKIPPED");
 });
